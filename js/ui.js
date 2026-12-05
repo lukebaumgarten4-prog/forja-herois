@@ -82,7 +82,11 @@ window.APP = window.APP || {};
     tela: '<rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M8.5 20h7M12 16.5V20"/>',
     imagem: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="9.5" r="1.8"/><path d="M20.5 15.5l-5-5-9 9"/>',
     sair: '<path d="M14 4.5h4a1.5 1.5 0 011.5 1.5v12a1.5 1.5 0 01-1.5 1.5h-4"/><path d="M10 16.5L5.5 12 10 7.5M5.5 12H15"/>',
-    oculto: '<path d="M3.5 3.5l17 17"/><path d="M10.5 5.6c.5-.1 1-.1 1.5-.1 6 0 9.5 6.5 9.5 6.5a16 16 0 01-2.8 3.6M6.7 6.8C4.1 8.5 2.5 12 2.5 12s3.5 6.5 9.5 6.5c1.7 0 3.2-.5 4.5-1.2"/><path d="M9.9 9.9a2.9 2.9 0 004.2 4.2"/>'
+    oculto: '<path d="M3.5 3.5l17 17"/><path d="M10.5 5.6c.5-.1 1-.1 1.5-.1 6 0 9.5 6.5 9.5 6.5a16 16 0 01-2.8 3.6M6.7 6.8C4.1 8.5 2.5 12 2.5 12s3.5 6.5 9.5 6.5c1.7 0 3.2-.5 4.5-1.2"/><path d="M9.9 9.9a2.9 2.9 0 004.2 4.2"/>',
+    microfone: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/>',
+    mudo: '<path d="M15 10V6a3 3 0 00-5.8-1.1M9 9v2a3 3 0 004.6 2.5"/><path d="M5.5 11a6.5 6.5 0 009.55 5.74M18.5 11a6.5 6.5 0 01-1.5 4.2M12 17.5V21M8.5 21h7M3.5 3.5l17 17"/>',
+    fone: '<path d="M4 15.5V12a8 8 0 0116 0v3.5"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16" y="14" width="4.5" height="6.5" rx="1.5"/>',
+    telaCheia: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'
   };
   const NS = 'http://www.w3.org/2000/svg';
   function svgDe(markup, viewBox, cls) {

@@ -22,9 +22,9 @@ Roda no navegador, sem instalar nada e sem criar conta.
 
 A Forja de Heróis ajuda a montar e manter fichas de personagem de Dungeons & Dragons na versão de 2024, também chamada de 5.5. O assistente segue as etapas do Livro do Jogador, explica cada escolha e faz as contas sozinho: atributos, PV, CA, iniciativa, testes de resistência, perícias, ataques e espaços de magia.
 
-Com a ficha pronta, dá para subir de nível (inclusive com multiclasse), comprar equipamento, preparar magias e mandar a ficha inteira para o mestre num código de texto. O mestre organiza a campanha no Painel do Mestre e, com o app aberto no Claude, pode abrir uma mesa ao vivo onde todo mundo vê as rolagens.
+Com a ficha pronta, dá para subir de nível (inclusive com multiclasse), comprar equipamento, preparar magias e mandar a ficha inteira para o mestre num código de texto. O mestre organiza a campanha no Painel do Mestre e pode abrir uma mesa ao vivo: o grupo conversa por voz, vê a tela do mestre e acompanha as rolagens de todo mundo, tudo pelo navegador.
 
-O app inteiro é HTML, CSS e JavaScript puros: não tem servidor, banco de dados, biblioteca externa nem etapa de compilação.
+O app inteiro é HTML, CSS e JavaScript puros: não tem servidor próprio, banco de dados, biblioteca externa nem etapa de compilação.
 
 ## Recursos
 
@@ -55,19 +55,27 @@ O app inteiro é HTML, CSS e JavaScript puros: não tem servidor, banco de dados
 ### Mesa ao vivo
 
 - Quem cria a mesa é o mestre e recebe um código de 6 letras. Quem entra cola o código da ficha ou escolhe uma ficha salva.
+- Voz no próprio app: cada pessoa liga e desliga o microfone, pode entrar só para ouvir e ajusta o volume de cada um. Um anel verde mostra quem está falando.
+- O mestre compartilha a tela pelo computador, e os jogadores podem assistir em tela cheia.
 - As rolagens aparecem na tela de todo mundo, e o mestre também pode rolar em segredo.
 - O mestre vê a ficha de cada jogador, atualizada ao vivo, e usa a "tela do mestre" para mostrar a iniciativa, um texto ou uma imagem.
 - A iniciativa rolada por um jogador entra sozinha no combate.
-- A voz fica por conta de um link de chamada (Discord, Google Meet...) que o mestre coloca na mesa.
 
 > [!NOTE]
-> A mesa ao vivo usa a sala ao vivo do Claude para ligar as pessoas, então só funciona com o app publicado no Claude. No GitHub Pages e no arquivo aberto direto, ela mostra um aviso, e o resto do app funciona normalmente.
+> **Como as pessoas se ligam.** Os navegadores se ligam direto uns aos outros (WebRTC), sem servidor próprio no meio. Para se acharem, eles trocam recados por servidores públicos e gratuitos de mensagens (MQTT: EMQX, HiveMQ, Mosquitto e shiftr.io, vários ao mesmo tempo). Os recados vão criptografados com uma chave tirada do código da mesa: sem o código, ninguém lê. O endereço IP de cada pessoa fica visível para as outras da mesa, como em qualquer chamada direta.
+>
+> Por isso a mesa ao vivo precisa de internet, e funciona pelo site do GitHub Pages, pelo `index.html` aberto direto e pelo servidor local. Dá para misturar: um abre pelo site, outro pelo arquivo.
+
+> [!TIP]
+> Algumas redes (de empresa, de escola, alguns planos de celular) bloqueiam a ligação direta. Aí as fichas, as rolagens e a tela do mestre com texto e imagem continuam chegando pelos servidores de mensagens, mas a voz e a tela compartilhada não. A mesa avisa quando isso acontece, e o mestre pode pôr o link de uma chamada por fora (Discord, Google Meet...) em **Chamada por fora**.
+
+Com o app publicado no Claude, a mesa usa a sala ao vivo do próprio Claude. Lá a voz fica por conta de um link de chamada que o mestre coloca na mesa. Quem está dentro do Claude não encontra uma mesa aberta fora dele, e vice-versa: a mesa inteira precisa estar do mesmo lado.
 
 ### Em qualquer tela
 
 - Tema claro e escuro.
 - Funciona no computador e no celular.
-- Abre com dois cliques no `index.html`, até sem internet. Só as fontes vêm da internet; sem ela, o navegador usa fontes parecidas.
+- Abre com dois cliques no `index.html`, até sem internet (só a mesa ao vivo precisa dela). As fontes vêm da internet; sem ela, o navegador usa fontes parecidas.
 
 ## Capturas de tela
 
@@ -75,7 +83,7 @@ O app inteiro é HTML, CSS e JavaScript puros: não tem servidor, banco de dados
 | :---: | :---: |
 | <img src="imagens/inicio.jpg" alt="Tela inicial com os botões Criar ficha, Ver fichas criadas, Painel do Mestre e Mesa ao vivo" width="420"> | <img src="imagens/criar.jpg" alt="Assistente de criação na etapa de escolher a classe" width="420"> |
 | **Painel do Mestre** | **Mesa ao vivo** |
-| <img src="imagens/mestre.jpg" alt="Painel do Mestre na aba Combate, com a ordem de iniciativa" width="420"> | <img src="imagens/ao-vivo.jpg" alt="Mesa ao vivo vista por um jogador: o texto que o mestre mostrou, os dados e quem está na mesa" width="420"> |
+| <img src="imagens/mestre.jpg" alt="Painel do Mestre na aba Combate, com a ordem de iniciativa" width="420"> | <img src="imagens/ao-vivo.jpg" alt="Mesa ao vivo vista por um jogador: o texto que o mestre mostrou, a voz com quem está falando, os dados e quem está na mesa" width="420"> |
 
 <div align="center">
 <img src="imagens/celular.jpg" alt="Ficha aberta na tela de um celular" width="260">
@@ -127,17 +135,37 @@ npm test
 | `testes/codigo.test.js` | 23 testes do código da ficha |
 | `testes/mesa.test.js` | 45 testes do Painel do Mestre: combate, condições, rolagens e armazenamento |
 | `testes/vivo.test.js` | 27 testes da mesa ao vivo: código da mesa, dados, presença e limite de tamanho da sala |
+| `testes/rede.test.js` | 26 testes da ligação entre navegadores: pacotes MQTT, criptografia dos recados, recados em pedaços e abas que se acham por um servidor de mensagens local, inclusive com recados perdidos e com o servidor caindo |
 
 A cada envio para o GitHub, os testes rodam sozinhos no GitHub Actions (arquivo `.github/workflows/testes.yml`). O resultado aparece na aba **Actions** do repositório.
 
 <details>
-<summary>Testar a mesa ao vivo sem o Claude</summary>
+<summary>Testar a mesa ao vivo com um servidor de mensagens local</summary>
+
+O arquivo `testes/mqtt-local.js` é um servidor de mensagens mínimo, só para testes. Com ele, as abas do mesmo computador se acham sem usar os servidores públicos.
+
+1. Em um terminal, rode `node testes/mqtt-local.js` (porta 8284). Em outro, rode `npm start`.
+2. Abra <http://localhost:8280> para o mestre e <http://127.0.0.1:8280> para o jogador. Cada endereço tem as próprias fichas.
+3. Em cada aba, abra o console do navegador (F12) e aponte a mesa para o servidor local. Se o Chrome não deixar colar, digite `allow pasting` e aperte Enter antes.
+
+   ```js
+   window.__forjaRede = { brokers: [{ url: 'ws://127.0.0.1:8284' }] };
+   ```
+
+4. Entre em **Mesa ao vivo** nas duas abas.
+
+Para imitar uma rede ruim, ligue o servidor com `node testes/mqtt-local.js 8284 --perda 0.2 --atraso 300`: ele joga fora 20% dos recados e atrasa os outros em até 300 ms.
+
+</details>
+
+<details>
+<summary>Testar a mesa do Claude sem o Claude</summary>
 
 O arquivo `testes/sala-relay.js` imita a sala ao vivo do Claude num servidor local, só para testes.
 
 1. Em um terminal, rode `node testes/sala-relay.js` (porta 8281). Em outro, rode `npm start`.
-2. Abra <http://localhost:8280> para o mestre e <http://127.0.0.1:8280> para o jogador. Cada endereço tem as próprias fichas.
-3. Em cada aba, abra o console do navegador (F12) e carregue a sala falsa. Se o Chrome não deixar colar, digite `allow pasting` e aperte Enter antes.
+2. Abra <http://localhost:8280> para o mestre e <http://127.0.0.1:8280> para o jogador.
+3. Em cada aba, abra o console do navegador (F12) e carregue a sala falsa (se o Chrome não deixar colar, digite `allow pasting` antes):
 
    ```js
    const s = document.createElement('script'); s.src = 'http://localhost:8281/sala-falsa.js'; document.head.appendChild(s);
@@ -172,9 +200,10 @@ forja-herois/
 │   ├── nivel.js          subir de nível
 │   ├── ficha.js          ficha pronta, lista, importar e exportar
 │   ├── mestre.js         telas do Painel do Mestre
+│   ├── rede.js           mesa ao vivo fora do Claude: ligação direta, voz e tela
 │   ├── aovivo.js         tela da mesa ao vivo
 │   └── app.js            início e navegação
-├── testes/               testes automáticos (npm test) e a sala falsa
+├── testes/               testes automáticos (npm test) e servidores só para testes
 ├── imagens/              capturas de tela deste README
 └── .github/workflows/    testes no GitHub Actions
 ```

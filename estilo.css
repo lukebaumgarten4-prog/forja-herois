@@ -787,6 +787,35 @@ textarea.campo.codigo-caixa { min-height: 0; word-break: break-all; line-height:
 .vp-txt strong { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; overflow-wrap: anywhere; }
 .vp-txt .muted { font-size: 14.5px; overflow-wrap: anywhere; }
 .vp-estado { font-size: 14px; }
+.vp-voz { display: inline-grid; place-items: center; color: var(--ok); }
+.vp-voz.mudo { color: var(--tinta2); }
+.vp-voz .ico { width: 17px; height: 17px; }
+/* voz e tela compartilhada (fora do Claude) */
+.vivo-voz-estado { display: flex; align-items: center; margin: 0 0 10px; font-weight: 600; }
+.vivo-voz-lista { list-style: none; padding: 0; margin: 12px 0 0; display: grid; border-top: 1px solid var(--linha); }
+.vivo-voz-lista li { display: flex; align-items: center; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--linha); }
+.vivo-voz-lista li:last-child { border-bottom: 0; }
+.vz-ico { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ok-fundo); color: var(--ok); flex: none; }
+.vz-ico.mudo { background: var(--sup2); color: var(--tinta2); }
+.vz-ico .ico { width: 18px; height: 18px; }
+.vp-ico.falando, .vz-ico.falando { box-shadow: 0 0 0 3px var(--ok); }
+.vz-txt { display: grid; flex: 1; min-width: 0; }
+.vz-txt strong { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+.vz-txt .muted { font-size: 14px; }
+.vz-vol { flex: none; display: flex; align-items: center; }
+.vz-vol input { width: 104px; accent-color: var(--rubi); }
+.btn.vivo-mudo { background: var(--alerta-fundo); color: var(--alerta); border-color: var(--alerta); }
+.btn.vivo-mudo:hover { filter: brightness(.96); }
+.vivo-ligacao .det { margin-top: 12px; }
+.vivo-fora { margin-bottom: 0; }
+p.vivo-fora { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
+.vivo-video { margin: 6px 0 14px; }
+.vivo-video video { display: block; width: 100%; max-height: 72vh; background: #000; border-radius: 10px; border: 1px solid var(--linha); }
+.vivo-video.minha video { width: auto; max-width: 100%; max-height: 220px; }
+.vivo-video video:fullscreen { max-height: none; border: 0; border-radius: 0; }
+.vivo-video figcaption { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-top: 6px; color: var(--tinta2); font-size: 15px; }
+.vivo-video-espera { display: flex; gap: 10px; align-items: center; margin: 6px 0 14px; padding: 14px 16px; border-radius: 10px; background: var(--sup2); color: var(--tinta2); }
+.vivo-barra .btn.icone-so { width: 40px; }
 /* rolagens */
 .vivo-log-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; max-height: 560px; overflow-y: auto; }
 .vivo-log-lista li { padding: 8px 12px; border-radius: 10px; background: var(--sup2); border-left: 4px solid var(--linha2); }
@@ -895,7 +924,8 @@ textarea.campo.codigo-caixa { min-height: 0; word-break: break-all; line-height:
   .vivo-dado { min-height: 70px; }
   .vivo-voltar-btns { margin-left: 0; }
   .vivo-barra-dentro { padding: 6px 12px; flex-wrap: nowrap; }
-  .vivo-barra .vb-pessoas, .vivo-barra .vb-ult { display: none; }   /* no celular a barra fica numa linha; as rolagens chegam em aviso */
+  .vivo-barra .vb-pessoas, .vivo-barra .vb-ult, .vivo-barra .vb-voz { display: none; }   /* no celular a barra fica numa linha; as rolagens chegam em aviso */
+  .vz-vol input { width: 84px; }
   .vivo-op .btn.grande { justify-self: stretch; }
 }
 

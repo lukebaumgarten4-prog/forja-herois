@@ -1,11 +1,13 @@
 /* Forja de Heróis — Mesa ao vivo: a tela, a sala e as rolagens (as regras puras ficam em js/vivo.js).
    Quem cria a mesa é o mestre: escolhe uma campanha do Painel do Mestre e ganha um código de 6 letras.
    Os amigos entram com esse código e com a ficha (colando o código da ficha ou escolhendo uma salva).
-   Tudo passa pela sala do Claude (capacidade room): cada pessoa publica uma presença pequena (quem é,
-   a ficha, as últimas rolagens; o mestre, o link da ligação e o que mostra na tela) e todo mundo vê
-   todo mundo. Voz e vídeo não existem dentro da página do Claude: a ligação é por fora (Discord,
-   Meet...) e a "tela do mestre" mostra ordem de iniciativa, texto e imagem. A imagem vai pelo banco
-   (mesas-ao-vivo/<id do mestre>), porque não cabe na presença. */
+   Cada pessoa publica uma presença pequena (quem é, a ficha, as últimas rolagens; o mestre, o link da
+   ligação e o que mostra na tela) e todo mundo vê todo mundo. A imagem do mestre vai à parte, num
+   documento (mesas-ao-vivo/<id do mestre>), porque não cabe na presença. A sala vem de um de dois lugares:
+   - dentro do Claude, a sala ao vivo do Claude (capacidade room). Lá não existe microfone nem vídeo: a
+     ligação é por fora (Discord, Meet...) e a "tela do mestre" mostra ordem de iniciativa, texto e imagem;
+   - fora do Claude (GitHub Pages, o arquivo no computador), js/rede.js: os navegadores se ligam direto e
+     a sala ganha voz e compartilhamento de tela (sala.midia). */
 window.APP = window.APP || {};
 (function (A, D) {
   'use strict';
@@ -14,10 +16,12 @@ window.APP = window.APP || {};
   const GUARDA = 'forja.vivo.ultima', GUARDA_NOME = 'forja.vivo.nome';
   const VALIDADE = 12 * 3600 * 1000;            /* "Voltar para a mesa" vale por 12 horas */
   const ESPERA_MESTRE = 6000, CHECA_COLISAO = 1200;
+  /* fora do Claude as pessoas se acham pelos servidores de mensagens: leva um pouco mais */
+  const ESPERA_MESTRE_REDE = 9000, CHECA_COLISAO_REDE = 2500;
   const IMG_MAX = 230 * 1024, IMG_LADO = 1600;
   const DADOS = [4, 6, 8, 10, 12, 20, 100];
   const IMG_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-  const TERMINAIS = new Set(['revoked', 'not_granted', 'capability_disabled', 'capability_removed', 'transform_error', 'not_permitted', 'fora', 'sem-sala']);
+  const TERMINAIS = new Set(['revoked', 'not_granted', 'capability_disabled', 'capability_removed', 'transform_error', 'not_permitted', 'fora', 'inseguro', 'sem-sala']);
   const naRota = () => location.hash === ROTA;
   const esperar = ms => new Promise(r => setTimeout(r, ms));
   const formatar = c => (c && c.length === 6 ? c.slice(0, 3) + ' ' + c.slice(3) : c || '');
@@ -26,7 +30,9 @@ window.APP = window.APP || {};
   const dialogoAberto = () => !!document.querySelector('dialog[open]');
 
   const ERROS = {
-    fora: 'A mesa ao vivo só funciona com a Forja aberta dentro do Claude, porque usa a sala ao vivo do Claude para ligar as pessoas. Aqui, o resto do app funciona normalmente: fichas, código da ficha e Painel do Mestre.',
+    fora: 'Este navegador não consegue abrir a mesa ao vivo (falta a ligação direta entre navegadores, o WebRTC). Use o Chrome, o Edge, o Firefox ou o Safari atualizados. O resto do app funciona normalmente: fichas, código da ficha e Painel do Mestre.',
+    inseguro: 'Neste endereço o navegador bloqueia a criptografia que a mesa ao vivo usa. Abra a Forja por um endereço https:// (como o do GitHub Pages), por localhost ou pelo arquivo index.html no computador.',
+    'sem-rede': 'Não consegui falar com os servidores que ajudam os navegadores a se achar. Confira a internet e tente de novo (redes de empresa ou de escola às vezes bloqueiam).',
     'sem-sala': 'Não consegui ligar a mesa ao vivo nesta página. Confira se você entrou na sua conta do Claude e se abriu o app pelo convite (quem abre por link público não entra na sala).',
     not_permitted: 'Sua conta não pode usar a mesa ao vivo neste app. Peça para quem compartilhou o app convidar você pelo e-mail.',
     limit_reached: 'O Claude não abriu outra sala agora. Tente de novo em alguns instantes.',
@@ -39,7 +45,7 @@ window.APP = window.APP || {};
   const msgErro = e => ERROS[(e && e.code) || e] || ERROS.upstream_error;
 
   /* ---------- estado ---------- */
-  const C = { room: null, user: null, db: null, uid: null, pode: null };   /* conexão com o Claude (uma por página) */
+  const C = { fonte: '', room: null, user: null, db: null, uid: null, pode: null };   /* conexão com a sala (uma por página) */
   let S = novo();                                                          /* a sessão na mesa */
   function novo() {
     return {
@@ -62,9 +68,16 @@ window.APP = window.APP || {};
   let erroLobby = '';
 
   /* ---------- conexão ---------- */
+  /* De onde vem a sala: 'claude' (a sala ao vivo do Claude), 'rede' (os navegadores ligados direto,
+     js/rede.js) ou '' (este navegador ou endereço não consegue). */
+  const naPaginaDoClaude = () => !!(window.claude && typeof window.claude.use === 'function');
+  const motivoRede = () => (A.rede ? A.rede.motivo() : 'navegador');
+  const modo = () => (naPaginaDoClaude() ? 'claude' : !motivoRede() ? 'rede' : '');
   async function capacidades() {
-    const c = window.claude;
-    if (!c || typeof c.use !== 'function') throw { code: 'fora' };
+    const m = modo();
+    if (!m) throw { code: motivoRede() === 'inseguro' ? 'inseguro' : 'fora' };
+    if (C.fonte !== m) Object.assign(C, { fonte: m, room: null, user: null, db: null, uid: null, pode: null });
+    const c = m === 'claude' ? window.claude : A.rede;
     if (!C.room) C.room = await Promise.resolve(c.use('room')).catch(() => null);
     if (!C.room) throw { code: 'sem-sala' };
     if (!C.user) C.user = await Promise.resolve(c.use('user')).catch(() => null);
@@ -80,6 +93,12 @@ window.APP = window.APP || {};
     S.conectado = true;
     S.desligar.push(sala.onPeers(ch => { if (S.sala === sala) aoMudar(ch.peers); }, e => { if (S.sala === sala) caiu(e); }));
     S.desligar.push(sala.onConnection(ok => { if (S.sala === sala) aoConexao(ok); }, () => {}));
+    if (sala.midia) {                                    /* fora do Claude: voz e tela (de novo, se a sala voltou) */
+      S.desligar.push(sala.midia.aoMudar(() => { if (S.sala === sala) midiaMudou(); }));
+      aplicarVoz();
+      aplicarTela();
+      ritmoFala();
+    }
   }
   function soltarSala() {
     S.desligar.forEach(f => { try { f(); } catch (e) { /* já desligado */ } });
@@ -87,6 +106,7 @@ window.APP = window.APP || {};
     const s = S.sala;
     S.sala = null;
     if (s) Promise.resolve().then(() => s.leave()).catch(() => {});
+    if (sons.size) sincronizarSons();                  /* sem sala, sem as vozes dela */
   }
   /* Queda curta é normal: só avisa se continuar desconectado por 2 s. */
   let tConexao = 0;
@@ -128,6 +148,7 @@ window.APP = window.APP || {};
   function terminar(msg) {
     soltarSala();
     pararImagem();
+    pararMidia();
     S = novo();
     erroLobby = msg || '';
     pedir();
@@ -169,6 +190,7 @@ window.APP = window.APP || {};
       S.outroMestre = !!m;
       pares.forEach(x => { if (!x.eu && x.p.papel === 'jogador' && x.p.ficha) aplicarFicha(x.chave, x.p.ficha, x.p.nome); });
     }
+    if (midia()) sincronizarSons();                    /* o volume de cada um segue a pessoa (chave) */
     pedir('topo', 'avisos', 'tela', 'ligacao', 'pessoas', 'log');
   }
   /* O mestre da mesa: se houver dois (código repetido, outra aba), vale quem chegou primeiro. */
@@ -335,7 +357,7 @@ window.APP = window.APP || {};
       S.codigo = codigo;
       ligar(sala);
       publicar();
-      await esperar(CHECA_COLISAO);                       /* dá tempo de quem já está na sala aparecer */
+      await esperar(C.fonte === 'rede' ? CHECA_COLISAO_REDE : CHECA_COLISAO);   /* dá tempo de quem já está na sala aparecer */
       if (S !== minha) return;
       if (S.sala !== sala) throw { code: 'upstream_error' };
       const outro = mestre();
@@ -364,7 +386,7 @@ window.APP = window.APP || {};
     publicar();
     pedir();
     prepararFicha();
-    setTimeout(() => { if (S === minha && S.fase === 'dentro' && !S.mestreVisto) { S.semMestre = true; pedir('avisos'); } }, ESPERA_MESTRE);
+    setTimeout(() => { if (S === minha && S.fase === 'dentro' && !S.mestreVisto) { S.semMestre = true; pedir('avisos'); } }, C.fonte === 'rede' ? ESPERA_MESTRE_REDE : ESPERA_MESTRE);
   }
   function falhaForm(msg, fk) {
     erroLobby = msg;
@@ -437,6 +459,7 @@ window.APP = window.APP || {};
     A.ls.del(GUARDA);
     soltarSala();
     pararImagem();
+    pararMidia();
     S = novo();
     erroLobby = '';
     pedir();
@@ -558,6 +581,296 @@ window.APP = window.APP || {};
     S.imagemRemota = null;
   }
 
+  /* ---------- voz e tela compartilhada (só fora do Claude: a sala de js/rede.js traz sala.midia) ---------- */
+  const midia = () => (S.sala && S.sala.midia) || null;
+  const novaVoz = () => ({ on: false, mudo: false, pedindo: false, stream: null, track: null, erro: '', bloqueado: false, ctx: null, an: null, buf: null });
+  let VZ = novaVoz();                          /* a minha voz */
+  const TL = { track: null, pedindo: false };  /* a tela que o mestre compartilha */
+  const sons = new Map();                      /* peer -> <audio> com a voz da pessoa */
+  const volumes = new Map();                   /* chave da pessoa -> volume de 0 a 1 (vale também depois de uma reconexão) */
+  const FALA_REMOTA = 0.02, FALA_LOCAL = 0.03, FALA_SEGURA = 450;
+  const ultimaFala = new Map();
+  let falandoAgora = new Set(), tFala = 0, ultimaMidia = '';
+  const viva = t => (t && t.readyState === 'live' ? t : null);
+
+  function erroMic(e) {
+    const n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') return 'O navegador não deixou usar o microfone. Clique no cadeado (ou no ícone do microfone) ao lado do endereço, permita o microfone e tente de novo. Ou entre só para ouvir.';
+    if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') return 'Não achei nenhum microfone neste aparelho. Dá para entrar só para ouvir.';
+    if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError') return 'O microfone está ocupado por outro programa (ou travou). Feche o outro programa e tente de novo.';
+    return 'Não consegui ligar o microfone. Tente de novo ou entre só para ouvir.';
+  }
+  /* Entra na voz com microfone (ouvinte = false) ou só para ouvir. Sempre a partir de um clique: o navegador exige. */
+  async function entrarVoz(ouvinte) {
+    if (VZ.pedindo || !midia()) return;
+    const ja = VZ.on;
+    VZ.erro = '';
+    destravarSom();
+    if (!ouvinte && !VZ.track) {
+      const md = navigator.mediaDevices;
+      if (!md || typeof md.getUserMedia !== 'function') {
+        VZ.erro = 'Neste endereço o navegador não libera o microfone. Abra a Forja por https:// ou pelo arquivo no computador.';
+        pedir('ligacao');
+        return;
+      }
+      const minha = S, vz = VZ;
+      vz.pedindo = true;
+      pedir('ligacao', 'topo');
+      let stream = null;
+      try { stream = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); }
+      catch (e) { vz.erro = erroMic(e); }
+      vz.pedindo = false;
+      const track = stream ? stream.getAudioTracks()[0] : null;
+      if (S !== minha || VZ !== vz || S.fase !== 'dentro' || !track) {      /* saiu enquanto o navegador perguntava, ou não deu */
+        if (stream) stream.getTracks().forEach(t => t.stop());
+        if (S === minha) pedir('ligacao', 'topo');
+        return;
+      }
+      VZ.stream = stream;
+      VZ.track = track;
+      track.addEventListener('ended', () => { if (VZ.track === track) micCaiu(); });
+      medirMeuSom(stream);
+    }
+    VZ.on = true;
+    VZ.mudo = false;
+    if (VZ.track) VZ.track.enabled = true;
+    aplicarVoz();
+    sincronizarSons();
+    ritmoFala();
+    pedir('ligacao', 'topo', 'pessoas');
+    A.aviso(ja ? 'Microfone ligado.' : VZ.track ? 'Você entrou na voz.' : 'Você está ouvindo a mesa. Para falar, ligue o microfone.');
+  }
+  function micCaiu() {
+    soltarMic();
+    VZ.mudo = false;
+    VZ.erro = 'O microfone parou (foi desconectado ou outro programa pegou). Você continua ouvindo a mesa.';
+    aplicarVoz();
+    pedir('ligacao', 'topo', 'pessoas');
+  }
+  function soltarMic() {
+    if (VZ.stream) VZ.stream.getTracks().forEach(t => { try { t.stop(); } catch (e) { /* já parou */ } });
+    const ctx = VZ.ctx;
+    if (ctx) Promise.resolve().then(() => ctx.close()).catch(() => {});
+    Object.assign(VZ, { stream: null, track: null, ctx: null, an: null, buf: null });
+  }
+  function sairVoz() {
+    soltarMic();
+    VZ = novaVoz();
+    aplicarVoz();
+    sincronizarSons();
+    ritmoFala();
+    pedir('ligacao', 'topo', 'pessoas');
+  }
+  function alternarMudo() {
+    if (!VZ.on) return;
+    if (!VZ.track) { entrarVoz(false); return; }
+    VZ.mudo = !VZ.mudo;
+    VZ.track.enabled = !VZ.mudo;                 /* desligado manda silêncio: a ligação continua aberta */
+    aplicarVoz();
+    pedir('ligacao', 'topo', 'pessoas');
+  }
+  /* Passa a voz e a tela para a sala (de novo, quando a sala volta de uma queda). */
+  function aplicarVoz() {
+    const md = midia();
+    if (!md) return;
+    md.definirAudio(viva(VZ.track));
+    md.definirVoz({ on: VZ.on, mudo: VZ.mudo || !VZ.track, ouvinte: VZ.on && !VZ.track });
+  }
+  function aplicarTela() {
+    const md = midia();
+    if (md) md.definirTela(S.papel === 'mestre' ? viva(TL.track) : null);
+  }
+  /* A voz de cada pessoa toca num <audio> fora da tela do app: redesenhar a mesa não corta o som. */
+  function caixaSons() {
+    let el = document.getElementById('vivo-sons');
+    if (!el) { el = h('div', { id: 'vivo-sons', hidden: true }); document.body.append(el); }
+    return el;
+  }
+  function tocar(el) {
+    let p = null;
+    try { p = el.play(); } catch (e) { p = null; }
+    if (p && typeof p.catch === 'function') p.catch(e => { if (e && e.name === 'NotAllowedError' && VZ.on && !VZ.bloqueado) { VZ.bloqueado = true; pedir('ligacao'); } });
+  }
+  function destravarSom() {
+    VZ.bloqueado = false;
+    sons.forEach(el => { if (el.paused) tocar(el); });
+  }
+  const volumeDe = chave => (volumes.has(chave) ? volumes.get(chave) : 1);
+  function mudarVolume(chave, v) {
+    const n = Math.max(0, Math.min(100, Number(v) || 0)) / 100;
+    volumes.set(chave, n);
+    S.pares.forEach(x => { const el = x.chave === chave ? sons.get(x.peer) : null; if (el) el.volume = n; });
+  }
+  function sincronizarSons() {
+    const md = midia(), vivos = new Set();
+    (md ? md.remotos() : []).forEach(r => {
+      if (!r.audio) return;
+      vivos.add(r.peer);
+      let el = sons.get(r.peer);
+      if (!el) { el = document.createElement('audio'); el.autoplay = true; caixaSons().append(el); sons.set(r.peer, el); }
+      if (el.srcObject !== r.audio) { el.srcObject = r.audio; tocar(el); }
+      const x = S.pares.find(p => p.peer === r.peer);
+      el.muted = !(VZ.on && r.voz.on);           /* só toca a voz de quem está na voz, e só se você também está */
+      el.volume = x ? volumeDe(x.chave) : 1;
+    });
+    sons.forEach((el, peer) => { if (!vivos.has(peer)) { el.srcObject = null; el.remove(); sons.delete(peer); } });
+  }
+  /* Quem está falando: a bolinha da pessoa acende (medido umas 4 vezes por segundo, só com você na voz). */
+  function ritmoFala() {
+    const precisa = VZ.on && !!midia();
+    if (precisa && !tFala) tFala = setInterval(medirFala, 220);
+    else if (!precisa && tFala) { clearInterval(tFala); tFala = 0; ultimaFala.clear(); marcarFala(new Set()); }
+  }
+  function medirMeuSom(stream) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx(), an = ctx.createAnalyser();
+      an.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(an);
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume().catch(() => {});
+      Object.assign(VZ, { ctx, an, buf: new Uint8Array(an.fftSize) });
+    } catch (e) { /* sem medidor: a sua bolinha não acende, o resto funciona */ }
+  }
+  function meuNivel() {
+    if (!VZ.an) return 0;
+    VZ.an.getByteTimeDomainData(VZ.buf);
+    let s = 0;
+    for (let i = 0; i < VZ.buf.length; i++) { const x = (VZ.buf[i] - 128) / 128; s += x * x; }
+    return Math.sqrt(s / VZ.buf.length);
+  }
+  function medirFala() {
+    const md = midia();
+    if (!md || !VZ.on) { ritmoFala(); return; }
+    const agora = Date.now();
+    md.remotos().forEach(r => { if (r.voz.on && !r.voz.mudo && md.nivel(r.peer) > FALA_REMOTA) ultimaFala.set(r.peer, agora); });
+    if (VZ.track && !VZ.mudo && meuNivel() > FALA_LOCAL) ultimaFala.set(md.eu(), agora);
+    const l = new Set();
+    ultimaFala.forEach((t, peer) => { if (agora - t < FALA_SEGURA) l.add(peer); else ultimaFala.delete(peer); });
+    marcarFala(l);
+  }
+  function marcarFala(l) {
+    const mudou = l.size !== falandoAgora.size || [...l].some(p => !falandoAgora.has(p));
+    falandoAgora = l;
+    if (!mudou || !naRota()) return;
+    document.querySelectorAll('[data-voz]').forEach(el => el.classList.toggle('falando', l.has(el.dataset.voz)));
+  }
+  /* Mudou a voz ou a tela de alguém (entrou na voz, ligou o microfone, a ligação direta abriu...). */
+  function midiaMudou() {
+    sincronizarSons();
+    const r = telaDoMestre(), assin = r ? r.ligacao + ',' + !!r.video : '';
+    if (assin !== ultimaMidia) { ultimaMidia = assin; pedir('tela'); }
+    pedir('ligacao', 'pessoas');
+  }
+  /* Jogador: a tela que o mestre está compartilhando (a ligação com o mestre), ou null. */
+  function telaDoMestre() {
+    const md = midia(), gm = S.papel === 'jogador' ? mestre() : null;
+    const r = md && gm ? md.remoto(gm.peer) : null;
+    return r && r.tela ? r : null;
+  }
+  /* A voz de uma pessoa da lista: null (fora da voz) ou { mudo, ouvinte, ligacao }. */
+  function vozDe(md, x) {
+    if (!md) return null;
+    if (x.eu) return VZ.on ? { mudo: VZ.mudo || !VZ.track, ouvinte: !VZ.track, ligacao: 'direta' } : null;
+    const r = md.remoto(x.peer);
+    return r && r.voz.on ? { mudo: r.voz.mudo, ouvinte: !!r.voz.ouvinte, ligacao: r.ligacao } : null;
+  }
+  const icoVoz = v => (v.ouvinte ? 'fone' : v.mudo ? 'mudo' : 'microfone');
+  const rotuloVoz = v => (v.ouvinte ? 'Na voz, só ouvindo' : v.mudo ? 'Na voz, com o microfone desligado' : 'Na voz');
+
+  const podeTela = () => !!(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
+  async function compartilharTela() {
+    if (TL.pedindo || TL.track || S.papel !== 'mestre' || !midia()) return;
+    if (!podeTela()) { A.aviso('Este navegador não compartilha a tela. No computador, use o Chrome, o Edge ou o Firefox.', 'erro'); return; }
+    const minha = S;
+    TL.pedindo = true;
+    pedir('controles');
+    let stream = null;
+    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); }
+    catch (e) { if (!(e && e.name === 'NotAllowedError')) A.aviso('Não consegui compartilhar a tela. Tente de novo.', 'erro'); }   /* NotAllowedError: desistiu */
+    TL.pedindo = false;
+    const track = stream ? stream.getVideoTracks()[0] : null;
+    if (S !== minha || S.fase !== 'dentro' || !track) {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      if (S === minha) pedir('controles');
+      return;
+    }
+    try { track.contentHint = 'detail'; } catch (e) { /* navegador sem dica de conteúdo */ }
+    TL.track = track;
+    track.addEventListener('ended', () => { if (TL.track === track) pararTela(); });   /* o "Parar" do próprio navegador */
+    aplicarTela();
+    pedir('controles', 'tela');
+    A.aviso('Sua tela está aparecendo para os jogadores.');
+  }
+  function pararTela() {
+    const t = TL.track;
+    TL.track = null;
+    if (t) { try { t.stop(); } catch (e) { /* já parou */ } }
+    aplicarTela();
+    pedir('controles', 'tela');
+  }
+  /* Saiu da mesa: desliga o microfone, a tela e as vozes dos outros. */
+  function pararMidia() {
+    soltarMic();
+    VZ = novaVoz();
+    const t = TL.track;
+    TL.track = null;
+    TL.pedindo = false;
+    if (t) { try { t.stop(); } catch (e) { /* já parou */ } }
+    ritmoFala();
+    sincronizarSons();
+    videoRemoto = { stream: null, el: null };
+    minhaPrevia = { track: null, el: null };
+    ultimaMidia = '';
+  }
+  /* Os <video> ficam guardados entre redesenhos: nada de piscar nem de recomeçar. */
+  let videoRemoto = { stream: null, el: null }, minhaPrevia = { track: null, el: null };
+  function novoVideo(stream, rotulo) {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.setAttribute('aria-label', rotulo);
+    v.srcObject = stream;
+    return v;
+  }
+  function tocarNaTela(v) {
+    setTimeout(() => { if (v.isConnected && v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } }, 0);
+  }
+  function telaCheia(v) {
+    try {
+      if (v.requestFullscreen) v.requestFullscreen().catch(() => {});
+      else if (v.webkitRequestFullscreen) v.webkitRequestFullscreen();
+      else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+    } catch (e) { /* sem tela cheia neste navegador */ }
+  }
+  const emTelaCheia = el => { const f = document.fullscreenElement || document.webkitFullscreenElement; return !!(f && el && el.contains(f)); };
+  let telaAdiada = false;                     /* redesenhar tiraria o vídeo da tela cheia: espera sair dela */
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
+    if (telaAdiada && !(document.fullscreenElement || document.webkitFullscreenElement)) { telaAdiada = false; pedir('tela'); }
+  }));
+  function videoDoMestre(r) {
+    if (r.ligacao !== 'direta' || !r.video) {
+      return h('p.vivo-video-espera', { role: 'status' }, A.icone('tela'), h('span', null, r.ligacao === 'indireta' ?
+        'O mestre está compartilhando a tela, mas a ligação direta com o mestre não abriu (alguma rede no caminho bloqueia). O resto da mesa continua funcionando.' :
+        'Conectando à tela que o mestre está compartilhando…'));
+    }
+    if (videoRemoto.stream !== r.video) videoRemoto = { stream: r.video, el: novoVideo(r.video, 'Tela compartilhada pelo mestre') };
+    const v = videoRemoto.el;
+    tocarNaTela(v);
+    return h('figure.vivo-video', null, v,
+      h('figcaption', null, h('span', null, 'Tela compartilhada pelo mestre'),
+        h('button.btn.sec.pequeno', { type: 'button', 'data-fk': 'vt-cheia', onclick: () => telaCheia(v) }, A.icone('telaCheia'), 'Tela cheia')));
+  }
+  function previaTela() {
+    if (minhaPrevia.track !== TL.track) minhaPrevia = { track: TL.track, el: novoVideo(new MediaStream([TL.track]), 'Prévia da tela que você compartilha') };
+    tocarNaTela(minhaPrevia.el);
+    return h('figure.vivo-video.minha', null, minhaPrevia.el,
+      h('figcaption', null, h('span', null, 'Você está compartilhando esta tela com os jogadores.'),
+        h('button.btn.sec.pequeno', { type: 'button', 'data-fk': 'vt-parar-p', onclick: pararTela }, A.icone('oculto'), 'Parar')));
+  }
+
   /* ---------- dados ---------- */
   /* Junta o modo escolhido com o que a ficha manda: vantagem e desvantagem juntas se anulam (regra do livro). */
   function modoFinal(escolhido, vant, desv) {
@@ -651,7 +964,11 @@ window.APP = window.APP || {};
     const quais = [...pendentes];
     pendentes.clear();
     if (!montada || quais.includes('tudo')) { A.render(); return; }
-    quais.forEach(n => { if (R[n] && PARTES[n]) A.trocar(R[n], PARTES[n]()); });
+    quais.forEach(n => {
+      if (!R[n] || !PARTES[n]) return;
+      if (n === 'tela' && emTelaCheia(R.tela)) { telaAdiada = true; return; }
+      A.trocar(R[n], PARTES[n]());
+    });
   }
 
   A.telaVivo = function (raiz) {
@@ -686,12 +1003,21 @@ window.APP = window.APP || {};
         h('strong.vivo-cod', { 'aria-label': 'Código da mesa: ' + S.codigo.split('').join(' ') }, formatar(S.codigo)),
         h('button.btn.sec', { type: 'button', 'data-fk': 'v-copiar', onclick: copiarCodigo }, A.icone('copiar'), 'Copiar')),
       h('div.ficha-acoes.vivo-acoes', null,
-        lig ? h('a.btn.prim', { href: lig, target: '_blank', rel: 'noopener noreferrer' }, A.icone('telefone'), 'Entrar na ligação') : null,
+        midia() ? botaoVoz('t') : lig ? h('a.btn.prim', { href: lig, target: '_blank', rel: 'noopener noreferrer' }, A.icone('telefone'), 'Entrar na ligação') : null,
         S.papel === 'mestre' ? h('a.btn.sec', { href: '#mesa-' + S.mesaId }, A.icone('coroa'), 'Painel do Mestre') : null,
         S.papel === 'jogador' && S.fichaId ? h('a.btn.sec', { href: '#ficha-' + S.fichaId }, A.icone('livro'), 'Minha ficha') : null,
         S.papel === 'mestre' ? h('button.btn.perigo', { type: 'button', onclick: encerrar }, A.icone('sair'), 'Encerrar mesa') :
           h('button.btn.sec', { type: 'button', onclick: () => A.confirmar('Sair da mesa?', 'Você sai da sala. Para voltar, entre de novo com o mesmo código.', 'Sair da mesa', sair) }, A.icone('sair'), 'Sair da mesa'))
     ];
+  }
+  /* O botão principal da voz (no topo e no cartão da voz): entrar, ligar ou desligar o microfone. */
+  function botaoVoz(fk) {
+    if (!VZ.on || !VZ.track) {
+      return h('button.btn' + (VZ.on ? '.sec' : '.prim'), { type: 'button', 'data-fk': 'vz-' + fk, disabled: VZ.pedindo, onclick: () => entrarVoz(false) },
+        A.icone('microfone'), VZ.pedindo ? 'Esperando o microfone…' : VZ.on ? 'Ligar microfone' : 'Entrar na voz');
+    }
+    return h('button.btn' + (VZ.mudo ? '.vivo-mudo' : '.sec'), { type: 'button', 'data-fk': 'vz-' + fk, onclick: alternarMudo },
+      A.icone(VZ.mudo ? 'mudo' : 'microfone'), VZ.mudo ? 'Ligar microfone' : 'Desligar microfone');
   }
   function copiarCodigo() {
     const ok = () => A.aviso('Código ' + formatar(S.codigo) + ' copiado. Mande para quem vai jogar.');
@@ -722,13 +1048,16 @@ window.APP = window.APP || {};
   function parteTela() {
     const gm = S.papel === 'jogador' ? mestre() : null;
     const t = S.papel === 'mestre' ? telaLocal() : gm ? gm.p.tela : null;
-    const vazio = !t || (!t.ini && !t.txt && !t.img);
+    const remota = telaDoMestre(), minha = S.papel === 'mestre' && !!viva(TL.track), comTela = !!midia();
+    const vazio = (!t || (!t.ini && !t.txt && !t.img)) && !remota && !minha;
     return [h('h2', null, A.icone('tela'), 'Tela do mestre'),
       S.papel === 'mestre' && !vazio ? h('p.dica', null, 'É isto que os jogadores estão vendo agora.') : null,
-      vazio ? h('p.vazio', null, S.papel === 'mestre' ? 'Nada na tela ainda. Em "O que mostrar", ponha a ordem de iniciativa, um texto ou uma imagem.' :
+      vazio ? h('p.vazio', null, S.papel === 'mestre' ? 'Nada na tela ainda. Em "O que mostrar", ' + (comTela ? 'compartilhe a sua tela ou ' : '') + 'ponha a ordem de iniciativa, um texto ou uma imagem.' :
         S.encerradaVista ? 'A mesa foi encerrada. O histórico de rolagens continua aqui até você sair.' :
-        gm ? 'O mestre ainda não mostrou nada. Ordem de iniciativa, textos e imagens aparecem aqui.' :
+        gm ? 'O mestre ainda não mostrou nada. ' + (comTela ? 'A tela compartilhada, a ordem de iniciativa, textos e imagens' : 'Ordem de iniciativa, textos e imagens') + ' aparecem aqui.' :
         'Ninguém está mestrando agora. Quando o mestre entrar, a tela volta a aparecer aqui.') : null,
+      minha ? previaTela() : null,
+      remota ? videoDoMestre(remota) : null,
       t && t.img ? figura(t.img) : null,
       t && t.txt ? h('div.vivo-txt', null, t.txt.t ? h('h3', null, t.txt.t) : null, t.txt.c.trim() ? h('p.vivo-txt-corpo', null, t.txt.c) : null) : null,
       t && t.ini ? listaIni(t.ini) : null];
@@ -768,6 +1097,14 @@ window.APP = window.APP || {};
     const m = A.mesas.obter(S.mesaId), n = m ? m.combate.lista.length : 0;
     const pode = C.pode !== false && !!C.db;
     return [h('h2', null, A.icone('olho'), 'O que mostrar'),
+      midia() ? h('div.vivo-ctl', null,
+        h('h3', null, 'Compartilhar a tela'),
+        podeTela() ? [
+          h('div.linha-botoes', null, TL.track ?
+            h('button.btn.perigo', { type: 'button', 'data-fk': 'vt-compartilhar', onclick: pararTela }, A.icone('oculto'), 'Parar de compartilhar') :
+            h('button.btn.prim', { type: 'button', 'data-fk': 'vt-compartilhar', disabled: TL.pedindo, onclick: compartilharTela }, A.icone('tela'), TL.pedindo ? 'Escolhendo o que mostrar…' : 'Compartilhar a tela')),
+          h('p.dica', null, 'Escolha uma janela, uma aba ou a tela inteira: os jogadores veem na Tela do mestre (sem o som). Bom para mapas e cenas.')] :
+          h('p.dica', null, 'Este navegador não compartilha a tela (os de celular não deixam). No computador, use o Chrome, o Edge ou o Firefox.')) : null,
       h('div.vivo-ctl', null,
         h('h3', null, 'Ordem de iniciativa'),
         h('label.alternar', null, h('input', { type: 'checkbox', checked: S.tela.ini, 'data-fk': 'vt-ini',
@@ -810,22 +1147,86 @@ window.APP = window.APP || {};
   }
 
   function parteLigacao() {
+    const md = midia();
+    if (md) return [h('h2', null, A.icone('microfone'), 'Voz'), blocoVoz(md), chamadaPorFora()];
     if (S.papel === 'mestre') {
-      if (U.link === null) U.link = S.ligacao;
       return [h('h2', null, A.icone('telefone'), 'Ligação'),
         h('p.dica', null, 'A voz e o vídeo ficam numa chamada por fora (Discord, Google Meet, Zoom…): a página do Claude não liga microfone nem câmera. Cole o link aqui e os jogadores ganham um botão para entrar. Para mostrar a tela do seu computador, compartilhe a tela nessa chamada.'),
-        h('label.campo-rot', null, 'Link da chamada', h('input.campo', { type: 'url', inputmode: 'url', maxlength: 300, value: U.link, placeholder: 'https://…', 'data-fk': 'vl-link',
-          oninput: ev => { U.link = ev.target.value; }, onkeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); salvarLigacao(); } } })),
-        h('div.linha-botoes', null,
-          h('button.btn.prim', { type: 'button', 'data-fk': 'vl-salvar', onclick: salvarLigacao }, A.icone('check'), 'Salvar link'),
-          S.ligacao ? h('a.btn.sec', { href: S.ligacao, target: '_blank', rel: 'noopener noreferrer' }, A.icone('telefone'), 'Abrir a chamada') : null,
-          S.ligacao ? h('button.btn.fantasma', { type: 'button', 'data-fk': 'vl-tirar', onclick: () => { S.ligacao = ''; U.link = ''; publicar(); guardarSessao(); pedir('ligacao', 'topo'); } }, 'Tirar link') : null)];
+        camposLink()];
     }
     const gm = mestre(), lig = gm && gm.p.ligacao;
     return [h('h2', null, A.icone('telefone'), 'Ligação'),
       lig ? [h('a.btn.prim.grande.vivo-ligar', { href: lig, target: '_blank', rel: 'noopener noreferrer' }, A.icone('telefone'), 'Entrar na ligação'),
         h('p.dica', null, 'Abre ' + (V.hostDe(lig) || 'a chamada') + ' fora da Forja. É lá que ficam a voz e a tela compartilhada do mestre.')] :
         h('p.dica', null, gm ? 'O mestre ainda não pôs o link da chamada. Combinem por onde vão conversar (Discord, Meet…).' : 'Quando o mestre entrar, o link da chamada aparece aqui.')];
+  }
+  /* Mestre: o link de uma chamada por fora (no Claude, é a ligação; fora dele, o plano B da voz). */
+  function camposLink() {
+    if (U.link === null) U.link = S.ligacao;
+    return [h('label.campo-rot', null, 'Link da chamada', h('input.campo', { type: 'url', inputmode: 'url', maxlength: 300, value: U.link, placeholder: 'https://…', 'data-fk': 'vl-link',
+        oninput: ev => { U.link = ev.target.value; }, onkeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); salvarLigacao(); } } })),
+      h('div.linha-botoes', null,
+        h('button.btn.prim', { type: 'button', 'data-fk': 'vl-salvar', onclick: salvarLigacao }, A.icone('check'), 'Salvar link'),
+        S.ligacao ? h('a.btn.sec', { href: S.ligacao, target: '_blank', rel: 'noopener noreferrer' }, A.icone('telefone'), 'Abrir a chamada') : null,
+        S.ligacao ? h('button.btn.fantasma', { type: 'button', 'data-fk': 'vl-tirar', onclick: () => { S.ligacao = ''; U.link = ''; publicar(); guardarSessao(); pedir('ligacao', 'topo'); } }, 'Tirar link') : null)];
+  }
+  function chamadaPorFora() {
+    if (S.papel === 'mestre') {
+      return A.det('vivo-fora', h('span', null, 'Chamada por fora (opcional)'), () => h('div.vivo-fora', null,
+        h('p.dica', null, 'Se a rede de alguém bloquear a voz direta, usem uma chamada do Discord, do Google Meet ou do Zoom: cole o link aqui e os jogadores ganham um botão para entrar.'),
+        camposLink()));
+    }
+    const gm = mestre(), lig = gm && gm.p.ligacao;
+    return lig ? h('p.dica.vivo-fora', null, A.icone('telefone'), h('span', null, 'O mestre também deixou uma chamada por fora: ',
+      h('a', { href: lig, target: '_blank', rel: 'noopener noreferrer' }, 'abrir ' + (V.hostDe(lig) || 'a chamada')), '.')) : null;
+  }
+  /* Fora do Claude: entrar e sair da voz, microfone, quem está na voz e o volume de cada um. */
+  function blocoVoz(md) {
+    const remotos = md.remotos();
+    const erro = VZ.erro ? h('p.codigo-erro', { role: 'alert' }, A.icone('alerta'), h('span', null, VZ.erro)) : null;
+    if (!VZ.on) {
+      const n = remotos.filter(r => r.voz.on).length;
+      return [
+        h('div.linha-botoes', null, botaoVoz('c'),
+          h('button.btn.sec', { type: 'button', 'data-fk': 'vz-ouvir', disabled: VZ.pedindo, onclick: () => entrarVoz(true) }, A.icone('fone'), 'Só ouvir')),
+        erro,
+        h('p.dica', null, (n ? A.plural(n, 'pessoa está', 'pessoas estão') + ' na voz. ' : 'Ninguém entrou na voz ainda. ') +
+          'O navegador pede para usar o microfone, e a voz vai direto de um aparelho para o outro. Com fone de ouvido não dá eco.'),
+        listaVoz(md, remotos)];
+    }
+    const estado = !VZ.track ? 'Você está só ouvindo.' : VZ.mudo ? 'Você está na voz, com o microfone desligado.' : 'Você está na voz.';
+    return [
+      h('p.vivo-voz-estado', { role: 'status' }, h('span.vivo-ponto' + (VZ.track && !VZ.mudo ? '.on' : ''), { 'aria-hidden': 'true' }), estado),
+      h('div.linha-botoes', null, botaoVoz('c'),
+        h('button.btn.fantasma', { type: 'button', 'data-fk': 'vz-sair', onclick: sairVoz }, A.icone('sair'), 'Sair da voz')),
+      VZ.bloqueado ? h('p.vivo-aviso.alerta', null, A.icone('alerta'), h('span', null, 'O navegador segurou o som da mesa.'),
+        h('button.btn.prim.pequeno', { type: 'button', 'data-fk': 'vz-som', onclick: () => { destravarSom(); pedir('ligacao'); } }, 'Ativar o som')) : null,
+      erro,
+      listaVoz(md, remotos)];
+  }
+  function listaVoz(md, remotos) {
+    const itens = [];
+    /* você primeiro, depois o mestre, depois os jogadores na ordem em que chegaram */
+    const ordem = x => (x.eu ? 0 : x.p.papel === 'mestre' ? 1 : 2);
+    S.pares.slice().sort((a, b) => ordem(a) - ordem(b) || (a.p.desde || 0) - (b.p.desde || 0)).forEach(x => {
+      const r = x.eu ? null : remotos.find(y => y.peer === x.peer);
+      if (x.eu ? VZ.on : r && r.voz.on) itens.push([x, r]);
+    });
+    if (!itens.length) return null;
+    return h('ul.vivo-voz-lista', { 'aria-label': 'Quem está na voz' }, itens.map(([x, r]) => {
+      const nome = x.eu ? 'Você' : x.p.nome || (x.p.papel === 'mestre' ? 'Mestre' : 'Jogador');
+      const v = vozDe(md, x);
+      const nota = !x.eu && VZ.on && r.ligacao === 'conectando' ? 'ligando…' :
+        !x.eu && VZ.on && r.ligacao === 'indireta' ? 'sem ligação direta: vocês não se ouvem' :
+        v.ouvinte ? 'só ouvindo' : v.mudo ? 'microfone desligado' : '';
+      return h('li' + (x.eu ? '.eu' : ''), null,
+        h('span.vz-ico' + (v.mudo ? '.mudo' : '') + (falandoAgora.has(x.peer) ? '.falando' : ''), { 'data-voz': x.peer, role: 'img', 'aria-label': rotuloVoz(v) }, A.icone(icoVoz(v))),
+        h('div.vz-txt', null, h('strong', null, nome, x.p.papel === 'mestre' && !x.eu ? A.chip('mestre', 'ouro') : null),
+          nota ? h('span.muted', null, nota) : null),
+        !x.eu && VZ.on ? h('label.vz-vol', { title: 'Volume de ' + nome }, h('span.escondido', null, 'Volume de ' + nome),
+          h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(volumeDe(x.chave) * 100), 'data-fk': 'vz-vol-' + x.peer,
+            oninput: ev => mudarVolume(x.chave, ev.target.value) })) : null);
+    }));
   }
   function salvarLigacao() {
     const v = String(U.link || '').trim();
@@ -843,14 +1244,17 @@ window.APP = window.APP || {};
   function partePessoas() {
     const m = S.papel === 'mestre' ? A.mesas.obter(S.mesaId) : null;
     const lista = S.pares.slice().sort((a, b) => (a.p.papel === 'mestre' ? 0 : 1) - (b.p.papel === 'mestre' ? 0 : 1) || (a.p.desde || 0) - (b.p.desde || 0));
+    const md = midia();
     return [h('h2', null, A.icone('grupo'), 'Na mesa ', h('span.contagem', null, String(lista.length))),
       lista.length ? h('ul.vivo-pessoas-lista', null, lista.map(x => {
         const j = m && x.p.papel === 'jogador' ? m.jogadores.find(y => y.vivo === x.chave) : null;
         const mestreAqui = x.p.papel === 'mestre';
+        const vz = vozDe(md, x), rotVoz = vz ? rotuloVoz(vz) : '';
         return h('li' + (x.eu ? '.eu' : ''), null,
-          h('span.vp-ico' + (mestreAqui ? '.mestre' : ''), null, A.icone(mestreAqui ? 'coroa' : 'pessoa')),
+          h('span.vp-ico' + (mestreAqui ? '.mestre' : '') + (vz && falandoAgora.has(x.peer) ? '.falando' : ''), md ? { 'data-voz': x.peer } : null, A.icone(mestreAqui ? 'coroa' : 'pessoa')),
           h('div.vp-txt', null,
-            h('strong', null, x.p.nome || (mestreAqui ? 'Mestre' : 'Jogador'), x.eu ? A.chip('você', 'forte') : null, x.outraAba ? A.chip('sua outra aba') : null),
+            h('strong', null, x.p.nome || (mestreAqui ? 'Mestre' : 'Jogador'), x.eu ? A.chip('você', 'forte') : null, x.outraAba ? A.chip('sua outra aba') : null,
+              vz ? h('span.vp-voz' + (vz.mudo ? '.mudo' : ''), { role: 'img', 'aria-label': rotVoz, title: rotVoz }, A.icone(icoVoz(vz))) : null),
             h('span.muted', null, mestreAqui ? 'Mestre' : [x.p.personagem, x.p.classe].filter(Boolean).join(' · ') || 'sem ficha ainda')),
           S.papel === 'mestre' && !mestreAqui ? (j && j.codigo ?
             h('a.btn.sec.pequeno', { href: '#ver-' + j.id, 'aria-label': 'Ver a ficha de ' + (x.p.personagem || x.p.nome) }, A.icone('livro'), 'Ver ficha') :
@@ -934,13 +1338,14 @@ window.APP = window.APP || {};
   function telaEntrada(raiz) {
     R = null;
     const ult = S.fase === 'fora' ? sessaoGuardada() : null;
-    const noClaude = !!(window.claude && typeof window.claude.use === 'function');
+    const m = modo();
     const ocupado = S.fase === 'entrando';
     A.trocar(raiz, h('section.vivo-entrada', null,
       h('div.vivo-cabeca', null, A.icone('aovivo'), h('div', null,
         h('h1', null, 'Mesa ao vivo'),
         h('p.lead', null, 'Joguem juntos, cada um no seu aparelho: quem cria a mesa é o mestre, e quem entra usa o código da mesa e o código da ficha. As rolagens aparecem na tela de todo mundo, e o mestre vê a ficha de quem entrou.'))),
-      !noClaude ? h('p.vivo-aviso.info', null, A.icone('info'), h('span', null, ERROS.fora)) : null,
+      m === 'rede' ? h('p.vivo-aviso.info', null, A.icone('info'), h('span', null, 'Fora do Claude, a mesa liga os navegadores direto, com voz e compartilhamento de tela. Todo mundo da mesa precisa abrir a Forja fora do Claude também (pelo site ou pelo arquivo no computador): quem estiver dentro do Claude não encontra esta mesa.')) :
+        !m ? h('p.vivo-aviso.alerta', null, A.icone('alerta'), h('span', null, ERROS[motivoRede() === 'inseguro' ? 'inseguro' : 'fora'])) : null,
       erroLobby ? h('p.codigo-erro', { role: 'alert' }, A.icone('alerta'), h('span', null, erroLobby)) : null,
       ult ? h('div.vivo-voltar', null, A.icone('relogio'),
         h('span', null, 'Você estava na mesa ', h('strong.vivo-cod.pequeno', null, formatar(ult.codigo)), ' como ' + (ult.papel === 'mestre' ? 'mestre' : 'jogador') + '.'),
@@ -949,15 +1354,27 @@ window.APP = window.APP || {};
           h('button.btn.fantasma', { type: 'button', 'data-fk': 'vv-esquecer', onclick: () => { A.ls.del(GUARDA); pedir(); } }, 'Esquecer'))) : null,
       ocupado ? h('p.vivo-conectando', { role: 'status' }, h('span.vivo-ponto.on', { 'aria-hidden': 'true' }), 'Conectando à mesa…') : null,
       h('div.vivo-entrada-grade', null, cartaoCriar(ocupado), cartaoEntrar(ocupado)),
-      A.det('vivo-ajuda', h('span', null, A.icone('info'), ' Como funciona'), () => h('div.explica', null,
-        h('h4', null, 'Quem pode entrar'),
-        h('p', null, 'Todo mundo precisa abrir este app pelo Claude, com a conta conectada. Quem é dono do app convida os amigos pelo e-mail no menu de compartilhar do Claude. Quem abre por um link público não consegue entrar na sala.'),
-        h('h4', null, 'Voz e tela'),
-        h('p', null, 'A página do Claude não liga microfone, câmera nem compartilhamento de tela. Façam a chamada no Discord, Google Meet ou Zoom: o mestre cola o link na mesa e todo mundo ganha um botão para entrar. Na própria mesa, o mestre mostra a ordem de iniciativa, textos e imagens para todos.'),
-        h('h4', null, 'Fichas'),
-        h('p', null, 'Na sua ficha, o botão "Código da ficha" gera um código que começa com FORJA1. Cole esse código ao entrar. O mestre recebe a ficha completa para ler, e os números (CA, PV, Iniciativa) entram na campanha do Painel do Mestre. Se você mudar a ficha durante o jogo, a mesa recebe a versão nova.'),
-        h('h4', null, 'O que fica guardado'),
-        h('p', null, 'A sala ao vivo não guarda nada: quando todo mundo sai, ela some. O que fica é a campanha no Painel do Mestre (com os jogadores que entraram) e as fichas de cada um.')), 'explica-det')));
+      A.det('vivo-ajuda', h('span', null, A.icone('info'), ' Como funciona'), () => ajuda(m), 'explica-det')));
+  }
+  /* "Como funciona": dentro do Claude a sala é do Claude; fora dele, os navegadores se ligam direto. */
+  function ajuda(m) {
+    const b = (t, p) => [h('h4', null, t), h('p', null, p)];
+    const fichas = b('Fichas', 'Na sua ficha, o botão "Código da ficha" gera um código que começa com FORJA1. Cole esse código ao entrar. O mestre recebe a ficha completa para ler, e os números (CA, PV, Iniciativa) entram na campanha do Painel do Mestre. Se você mudar a ficha durante o jogo, a mesa recebe a versão nova.');
+    if (m === 'claude') {
+      return h('div.explica', null,
+        b('Quem pode entrar', 'Todo mundo precisa abrir este app pelo Claude, com a conta conectada. Quem é dono do app convida os amigos pelo e-mail no menu de compartilhar do Claude. Quem abre por um link público não consegue entrar na sala.'),
+        b('Voz e tela', 'A página do Claude não liga microfone, câmera nem compartilhamento de tela. Façam a chamada no Discord, Google Meet ou Zoom: o mestre cola o link na mesa e todo mundo ganha um botão para entrar. Na própria mesa, o mestre mostra a ordem de iniciativa, textos e imagens para todos. Com a Forja aberta direto no navegador (fora do Claude, pelo site no GitHub Pages ou pelo arquivo no computador), a mesa tem voz e compartilhamento de tela próprios; aí todo mundo abre fora do Claude.'),
+        fichas,
+        b('O que fica guardado', 'A sala ao vivo não guarda nada: quando todo mundo sai, ela some. O que fica é a campanha no Painel do Mestre (com os jogadores que entraram) e as fichas de cada um.'));
+    }
+    return h('div.explica', null,
+      b('Quem pode entrar', 'Quem tiver o código da mesa e abrir a Forja fora do Claude, pelo site ou pelo arquivo index.html no computador. Não precisa de conta. Passe o código só para quem vai jogar.'),
+      b('Voz', 'Clique em "Entrar na voz" e permita o microfone quando o navegador pedir. Use fone de ouvido para não dar eco. Quem não quiser falar entra em "Só ouvir". Na lista da voz, cada pessoa tem o próprio volume.'),
+      b('Tela do mestre', 'O mestre pode compartilhar a tela do computador (uma janela, uma aba ou a tela inteira) e também mostrar a ordem de iniciativa, textos e imagens. No celular dá para assistir, mas os navegadores de celular não compartilham a tela.'),
+      b('Se a voz não chegar', 'A voz e a tela compartilhada vão direto de um aparelho para o outro. Algumas redes (de empresa, de escola e alguns 4G) bloqueiam essa ligação direta: aí as rolagens, as fichas, os textos e as imagens continuam chegando, mas a voz e a tela compartilhada não. Para esses casos, o mestre pode pôr na mesa o link de uma chamada por fora (Discord, Meet, Zoom).'),
+      fichas,
+      b('Privacidade', 'Para os aparelhos se acharem, a mesa troca recados por servidores públicos e gratuitos de mensagens (EMQX, HiveMQ, Mosquitto e shiftr.io). Os recados vão criptografados com uma chave que sai do código da mesa: sem o código, ninguém lê o que passa por lá. Na ligação direta, cada aparelho fica sabendo o endereço de internet (IP) dos outros, como em qualquer chamada direta.'),
+      b('O que fica guardado', 'Nada fica nos servidores: quando todo mundo sai, a mesa some. A imagem que o mestre mostra fica só no navegador do mestre. O que fica é a campanha no Painel do Mestre (com os jogadores que entraram) e as fichas de cada um.'));
   }
   function cartaoCriar(ocupado) {
     const c = U.criar;
@@ -974,8 +1391,9 @@ window.APP = window.APP || {};
         placeholder: 'Ex.: A Maldição do Pântano', oninput: e => { c.nova = e.target.value; } })) : null,
       h('label.campo-rot', null, 'Seu apelido na mesa', h('input.campo', { type: 'text', maxlength: V.LIM.nome, value: c.nome, 'data-fk': 'vc-nome', autocomplete: 'nickname',
         placeholder: 'Como a mesa vai chamar você', oninput: e => { c.nome = e.target.value; } })),
-      h('label.campo-rot', null, h('span', null, 'Link da ligação ', h('span.muted', null, '(opcional)')), h('input.campo', { type: 'url', inputmode: 'url', maxlength: 300, value: c.ligacao, 'data-fk': 'vc-link',
-        placeholder: 'https://discord.gg/… ou https://meet.google.com/…', oninput: e => { c.ligacao = e.target.value; } })),
+      /* fora do Claude a mesa tem voz própria: o link de chamada por fora fica dentro da mesa, como plano B */
+      modo() === 'claude' ? h('label.campo-rot', null, h('span', null, 'Link da ligação ', h('span.muted', null, '(opcional)')), h('input.campo', { type: 'url', inputmode: 'url', maxlength: 300, value: c.ligacao, 'data-fk': 'vc-link',
+        placeholder: 'https://discord.gg/… ou https://meet.google.com/…', oninput: e => { c.ligacao = e.target.value; } })) : null,
       h('button.btn.prim.grande', { type: 'button', 'data-fk': 'vc-criar', disabled: ocupado, onclick: criar }, A.icone('aovivo'), 'Abrir mesa ao vivo'));
   }
   let tLer = 0, vezLer = 0;
@@ -1076,10 +1494,14 @@ window.APP = window.APP || {};
     el.hidden = !mostra;
     if (!mostra) { el.replaceChildren(); return; }
     const u = S.log[0];
+    const rotMic = VZ.mudo ? 'Ligar o microfone' : 'Desligar o microfone';
     el.replaceChildren(h('div.vivo-barra-dentro', null,
       h('span.vivo-ponto' + (S.conectado ? '.on' : ''), { 'aria-hidden': 'true' }),
       h('span.vb-txt', null, h('strong', null, 'Mesa ao vivo'), ' · ' + formatar(S.codigo), h('span.vb-pessoas', null, ' · ' + A.plural(Math.max(1, S.pares.length), 'pessoa', 'pessoas')),
+        VZ.on ? h('span.vb-voz', null, ' · na voz') : null,
         u ? h('span.vb-ult', null, ' · ' + (u.eu ? 'Você' : u.personagem || u.quem || 'Alguém') + ': ' + (u.rot || u.expr) + ' = ' + u.total) : null),
+      VZ.on && VZ.track ? h('button.btn.pequeno.icone-so' + (VZ.mudo ? '.vivo-mudo' : '.sec'), { type: 'button', 'aria-label': rotMic, title: rotMic, onclick: alternarMudo },
+        A.icone(VZ.mudo ? 'mudo' : 'microfone')) : null,
       h('a.btn.prim.pequeno', { href: ROTA }, A.icone('aovivo'), 'Voltar à mesa')));
   }
 
@@ -1101,7 +1523,7 @@ window.APP = window.APP || {};
   A.vivo = {
     barra,
     estado: () => S,
-    /* para testes no navegador (sala de mentira em testes/sala-falsa.js) */
-    _teste: { C, U, mestre, presenca }
+    /* para testes no navegador (sala de mentira em testes/sala-falsa.js; voz e tela fora do Claude) */
+    _teste: { C, U, mestre, presenca, voz: () => VZ, tela: () => TL, sons, midia }
   };
 })(window.APP, window.DND);
