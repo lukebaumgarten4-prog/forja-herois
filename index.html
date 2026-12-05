@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forja de Heróis — fichas de D&amp;D 5.5</title>
+<meta name="description" content="Crie fichas de personagem de D&amp;D 5.5 (regras de 2024) passo a passo: classe, espécie, antecedente, atributos, perícias, equipamento, magias e subida de nível. Painel do Mestre e mesa ao vivo para jogar com os amigos.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Forja de Heróis — fichas de D&amp;D 5.5">
+<meta property="og:description" content="Fichas de D&amp;D 5.5 (regras de 2024) feitas passo a passo, com Painel do Mestre e mesa ao vivo. Roda no navegador, sem instalar nada.">
+<meta property="og:locale" content="pt_BR">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,4 90,27 90,73 50,96 10,73 10,27' fill='%239b1b30'/%3E%3Cg fill='none' stroke='%23f6e7c8' stroke-width='5' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpolygon points='50,26 79,70 21,70'/%3E%3Cpath d='M50,4L50,26M90,27L50,26M10,27L50,26M90,27L79,70M90,73L79,70M50,96L79,70M50,96L21,70M10,73L21,70M10,27L21,70'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&amp;family=Cinzel:wght@600;700&amp;display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="pular" href="#app">Pular para o conteúdo</a>
+<header class="topo">
+  <div class="topo-dentro">
+    <a id="logo" class="logo" href="#inicio"><span>Forja de Heróis</span></a>
+    <nav class="nav" aria-label="Principal">
+      <a id="nav-criar" href="#criar">Criar<span class="nav-longo">&nbsp;ficha</span></a>
+      <a href="#fichas"><span class="nav-longo">Minhas fichas</span><span class="nav-curto">Fichas</span></a>
+      <a href="#mesas"><span class="nav-longo">Painel do&nbsp;</span>Mestre</a>
+      <a href="#ao-vivo"><span class="nav-longo">Mesa ao&nbsp;vivo</span><span class="nav-curto">Ao vivo</span></a>
+    </nav>
+    <button id="btn-tema" class="btn fantasma icone-so" type="button" aria-label="Tema"></button>
+  </div>
+</header>
+<div id="vivo-barra" class="vivo-barra" hidden></div>
+<main id="app" tabindex="-1">
+  <noscript><p class="vazio">Este app precisa de JavaScript ligado para funcionar.</p></noscript>
+</main>
+<footer class="rodape">
+  <p id="status-armazem"></p>
+  <p>Ferramenta de fã para D&amp;D 5.5 (Livro do Jogador de 2024), sem ligação oficial com a Wizards of the Coast. Os textos são resumos com palavras próprias. As listas de magias por classe seguem o livro de 2024 da melhor forma possível: confira com seu mestre.</p>
+  <details class="creditos">
+    <summary>Créditos e licenças</summary>
+    <p lang="en">This work includes material from the System Reference Document 5.2 (“SRD 5.2”) by Wizards of the Coast LLC, available at <a href="https://www.dndbeyond.com/srd" target="_blank" rel="noopener noreferrer">https://www.dndbeyond.com/srd</a>. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at <a href="https://creativecommons.org/licenses/by/4.0/legalcode" target="_blank" rel="noopener noreferrer">https://creativecommons.org/licenses/by/4.0/legalcode</a>.</p>
+    <p lang="en">Forja de Heróis is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy" target="_blank" rel="noopener noreferrer">Fan Content Policy</a>. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.</p>
+    <p>O código do app tem licença MIT. Fontes Cinzel e Alegreya Sans, do Google Fonts (SIL Open Font License 1.1). Ícones desenhados para o app.</p>
+  </details>
+</footer>
+<div id="aviso" class="aviso" role="status" aria-live="polite"></div>
+<script src="js/regras.js"></script>
+<script src="js/origens.js"></script>
+<script src="js/classes.js"></script>
+<script src="js/magias.js"></script>
+<script src="js/motor.js"></script>
+<script src="js/avisos.js"></script>
+<script src="js/codigo.js"></script>
+<script src="js/mesa.js"></script>
+<script src="js/vivo.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/armazem.js"></script>
+<script src="js/comp.js"></script>
+<script src="js/criar.js"></script>
+<script src="js/nivel.js"></script>
+<script src="js/ficha.js"></script>
+<script src="js/mestre.js"></script>
+<script src="js/aovivo.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

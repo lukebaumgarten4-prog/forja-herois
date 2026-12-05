@@ -1,0 +1,23 @@
+{
+  "name": "forja-de-herois",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fichas de D&D 5.5 (regras de 2024) feitas passo a passo, com Painel do Mestre e mesa ao vivo. HTML, CSS e JavaScript puros, sem dependências.",
+  "keywords": [
+    "dnd",
+    "dnd5e",
+    "dnd-2024",
+    "ficha",
+    "rpg",
+    "character-sheet",
+    "pt-br"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "start": "node serve.js",
+    "test": "node testes/rodar.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

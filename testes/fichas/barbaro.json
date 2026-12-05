@@ -1,0 +1,144 @@
+{
+  "formato": "forja-de-herois",
+  "versao": 1,
+  "exportado": "2026-12-03T19:46:50.738Z",
+  "fichas": [
+    {
+      "id": "pmx7ynfzg3rfrw",
+      "v": 1,
+      "nome": "Barbaro",
+      "jogador": "",
+      "criado": "2026-12-03T19:44:56.528Z",
+      "atualizado": "2026-12-03T19:46:46.506Z",
+      "especie": "orc",
+      "antecedente": "soldado",
+      "metodo": "compra",
+      "base": {
+        "for": 15,
+        "des": 12,
+        "con": 15,
+        "int": 8,
+        "sab": 10,
+        "car": 11
+      },
+      "pool": [],
+      "atrib": {},
+      "modoAnt": "21",
+      "bonusAnt": {
+        "for": 2,
+        "con": 1
+      },
+      "esc": {
+        "ant.ferr": [
+          "xadrez-dragao"
+        ],
+        "orig.idiomas": [
+          "Orc",
+          "Língua de Sinais Comum"
+        ],
+        "barbaro.per": [
+          "perc",
+          "sobr"
+        ],
+        "barbaro.1.maestria": [
+          "machado-grande",
+          "machadinha"
+        ],
+        "barbaro.sub": "fanatico",
+        "barbaro.3.conhecimento": [
+          "natu"
+        ]
+      },
+      "niveis": [
+        {
+          "c": "barbaro",
+          "pv": 12,
+          "modo": "max"
+        },
+        {
+          "c": "barbaro",
+          "pv": 7,
+          "modo": "media"
+        },
+        {
+          "c": "barbaro",
+          "pv": 7,
+          "modo": "media"
+        }
+      ],
+      "kit": {
+        "classe": "A",
+        "ant": "A"
+      },
+      "magias": {},
+      "inv": [
+        {
+          "k": "a",
+          "id": "machado-grande",
+          "n": "Machado Grande",
+          "q": 1
+        },
+        {
+          "k": "a",
+          "id": "machadinha",
+          "n": "Machadinha",
+          "q": 4
+        },
+        {
+          "k": "p",
+          "id": "explorador",
+          "n": "Pacote de Explorador",
+          "q": 1,
+          "d": "Mochila, saco de dormir, 2 frascos de óleo, 10 dias de rações, corda, pederneira, 10 tochas e odre"
+        },
+        {
+          "k": "a",
+          "id": "lanca",
+          "n": "Lança",
+          "q": 1
+        },
+        {
+          "k": "a",
+          "id": "arco-curto",
+          "n": "Arco Curto",
+          "q": 1
+        },
+        {
+          "k": "x",
+          "n": "Flechas (20)",
+          "q": 1
+        },
+        {
+          "k": "f",
+          "id": "xadrez-dragao",
+          "n": "Xadrez de Dragão",
+          "q": 1
+        },
+        {
+          "k": "x",
+          "n": "Kit de Curandeiro",
+          "q": 1
+        },
+        {
+          "k": "x",
+          "n": "Aljava",
+          "q": 1
+        },
+        {
+          "k": "x",
+          "n": "Roupas de Viajante",
+          "q": 1
+        }
+      ],
+      "po": 29,
+      "veste": {
+        "arm": "",
+        "esc": false
+      },
+      "pvAtual": 35,
+      "pvTemp": 0,
+      "gastos": {},
+      "notas": ""
+    }
+  ]
+}

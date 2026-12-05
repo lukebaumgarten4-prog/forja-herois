@@ -1,0 +1,171 @@
+{
+  "formato": "forja-de-herois",
+  "versao": 1,
+  "exportado": "2026-12-03T19:47:01.120Z",
+  "fichas": [
+    {
+      "id": "pmx703mjqeo458",
+      "v": 1,
+      "nome": "Algor",
+      "jogador": "",
+      "criado": "2026-12-03T03:50:22.091Z",
+      "atualizado": "2026-12-03T03:55:59.063Z",
+      "especie": "aasimar",
+      "antecedente": "soldado",
+      "metodo": "compra",
+      "base": {
+        "for": 15,
+        "des": 10,
+        "con": 13,
+        "int": 8,
+        "sab": 10,
+        "car": 15
+      },
+      "pool": [],
+      "atrib": {},
+      "modoAnt": "21",
+      "bonusAnt": {
+        "for": 2,
+        "con": 1
+      },
+      "esc": {
+        "ant.ferr": [
+          "cartas"
+        ],
+        "orig.idiomas": [
+          "Orc",
+          "Língua de Sinais Comum"
+        ],
+        "paladino.per": [
+          "medi",
+          "pers"
+        ],
+        "paladino.1.maestria": [
+          "espada-longa",
+          "azagaia"
+        ],
+        "esp.tamanho": "medio",
+        "paladino.2.estilo": "estilo-armas-grandes",
+        "paladino.sub": "vinganca"
+      },
+      "niveis": [
+        {
+          "c": "paladino",
+          "pv": 10,
+          "modo": "max"
+        },
+        {
+          "c": "paladino",
+          "pv": 6,
+          "modo": "media"
+        },
+        {
+          "c": "paladino",
+          "pv": 6,
+          "modo": "media"
+        }
+      ],
+      "kit": {
+        "classe": "A",
+        "ant": "A"
+      },
+      "magias": {
+        "paladino": {
+          "truques": [],
+          "prep": [
+            "destruicao-abrasadora",
+            "curar-ferimentos",
+            "comando",
+            "escudo-da-fe"
+          ],
+          "grim": []
+        }
+      },
+      "inv": [
+        {
+          "k": "r",
+          "n": "Cota de Malha",
+          "q": 1,
+          "id": "cota-malha"
+        },
+        {
+          "k": "r",
+          "n": "Escudo",
+          "q": 1,
+          "id": "escudo"
+        },
+        {
+          "k": "a",
+          "n": "Espada Longa",
+          "q": 1,
+          "id": "espada-longa"
+        },
+        {
+          "k": "a",
+          "n": "Azagaia",
+          "q": 6,
+          "id": "azagaia"
+        },
+        {
+          "k": "x",
+          "n": "Símbolo Sagrado",
+          "q": 1
+        },
+        {
+          "k": "p",
+          "n": "Pacote de Sacerdote",
+          "q": 1,
+          "id": "sacerdote",
+          "d": "Mochila, cobertor, água benta, lâmpada, 7 dias de rações, manto e pederneira"
+        },
+        {
+          "k": "a",
+          "n": "Lança",
+          "q": 1,
+          "id": "lanca"
+        },
+        {
+          "k": "a",
+          "n": "Arco Curto",
+          "q": 1,
+          "id": "arco-curto"
+        },
+        {
+          "k": "x",
+          "n": "Flechas (20)",
+          "q": 1
+        },
+        {
+          "k": "f",
+          "n": "Baralho",
+          "q": 1,
+          "id": "cartas"
+        },
+        {
+          "k": "x",
+          "n": "Kit de Curandeiro",
+          "q": 1
+        },
+        {
+          "k": "x",
+          "n": "Aljava",
+          "q": 1
+        },
+        {
+          "k": "x",
+          "n": "Roupas de Viajante",
+          "q": 1
+        }
+      ],
+      "po": 23,
+      "veste": {
+        "arm": "cota-malha",
+        "esc": true
+      },
+      "pvAtual": 28,
+      "pvTemp": 0,
+      "gastos": {},
+      "notas": ""
+    }
+  ]
+}
