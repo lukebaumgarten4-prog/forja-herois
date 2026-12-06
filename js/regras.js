@@ -48,6 +48,10 @@ window.DND = window.DND || {};
   /* Magia de Pacto do Bruxo: [quantidade de espaços, nível dos espaços]. */
   D.PACTO = [null, [1, 1], [2, 1], [2, 2], [2, 2], [2, 3], [2, 3], [2, 4], [2, 4], [2, 5], [2, 5],
     [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [3, 5], [4, 5], [4, 5], [4, 5], [4, 5]];
+  /* Pontos de experiência para chegar a cada nível (índice = nível), da tabela de avanço de personagem de 2024.
+     Um personagem de nível 1 tem 0 XP. */
+  D.XP = [null, 0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000,
+    85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
 
   D.ESCOLAS = {
     abj: { n: 'Abjuração', cor: '#2f6fc0', d: 'Proteção e cura: barreiras, escudos, banimentos, dissipar magia. Nas regras de 2024 as magias de cura (Curar Ferimentos, Palavra Curativa) passaram para cá.' },

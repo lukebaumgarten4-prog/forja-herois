@@ -6,7 +6,7 @@
 
 **Fichas de D&D 5.5 (regras de 2024) feitas passo a passo, com Painel do Mestre, mapas de batalha e mesa ao vivo.**
 
-Roda no navegador, sem instalar nada. A conta é opcional.
+Roda no navegador, sem instalar nada e sem criar conta.
 
 ![Regras: D&D 2024](https://img.shields.io/badge/regras-D%26D%202024-9b1b30)
 ![Feito com HTML, CSS e JS](https://img.shields.io/badge/feito%20com-HTML%20%C2%B7%20CSS%20%C2%B7%20JS-b8862b)
@@ -22,11 +22,9 @@ Roda no navegador, sem instalar nada. A conta é opcional.
 
 A Forja de Heróis ajuda a montar e manter fichas de personagem de Dungeons & Dragons na versão de 2024, também chamada de 5.5. O assistente segue as etapas do Livro do Jogador, explica cada escolha e faz as contas sozinho: atributos, PV, CA, iniciativa, testes de resistência, perícias, ataques e espaços de magia.
 
-Com a ficha pronta, dá para subir de nível (inclusive com multiclasse), comprar equipamento, preparar magias e mandar a ficha inteira para o mestre num código de texto. O mestre organiza a campanha no Painel do Mestre, desenha os mapas de batalha e pode abrir uma mesa ao vivo: o grupo conversa por voz, vê o mapa com as fichas de todo mundo e acompanha as rolagens, tudo pelo navegador.
+Com a ficha pronta, dá para subir de nível (inclusive com multiclasse), comprar equipamento, preparar magias e mandar a ficha inteira para o mestre num código de texto. Quem joga com papel tem um guia do que escrever em cada espaço da ficha impressa e, se o personagem tiver magia, um grimório em livreto para imprimir. O mestre organiza a campanha no Painel do Mestre, desenha os mapas de batalha e pode abrir uma mesa ao vivo: o grupo conversa por voz, vê o mapa com as fichas de todo mundo e acompanha as rolagens, tudo pelo navegador.
 
-Com uma conta de e-mail e senha, as fichas, as campanhas e os mapas aparecem em qualquer aparelho.
-
-O app inteiro é HTML, CSS e JavaScript puros: não tem servidor próprio, biblioteca externa nem etapa de compilação. As contas, que são opcionais, guardam os dados no Firebase, do Google (veja [CONTAS.md](CONTAS.md)).
+O app inteiro é HTML, CSS e JavaScript puros: não tem servidor próprio, biblioteca externa nem etapa de compilação.
 
 ## Recursos
 
@@ -46,6 +44,14 @@ O app inteiro é HTML, CSS e JavaScript puros: não tem servidor próprio, bibli
 - Subir de nível com multiclasse (com os requisitos de 2024), PV rolados com animação ou pela média, e subclasse no nível 3.
 - Lista de fichas com busca, duplicar, exportar e importar (arquivo `.json`).
 - Código da ficha: a ficha inteira vira um texto que começa com `FORJA1`, para mandar pelo WhatsApp ou Discord e abrir em outro aparelho.
+
+### No papel
+
+- **Ficha de papel:** um guia da ficha clássica impressa (a de 3 folhas, em português) com cada espaço explicado e já preenchido com os números do personagem, pelas regras de 2024. Mostra o que mudou de nome, o que vai a lápis e o que fica em branco.
+- **Grimório em livreto,** para quem tem magia: folhas A4 deitadas, dobradas ao meio, com a capa "Grimório de (nome do personagem)", uma página de conjuração (CD, ataque e espaços para marcar a lápis), as magias por nível, um índice e páginas de anotações.
+- Cada página de magias tem uma aba na borda com o nível, como num dicionário, para achar a magia folheando.
+- Dá para pôr só as magias preparadas, o grimório inteiro do Mago ou todas que a classe pode preparar, com letra normal ou grande.
+- Imprime frente e verso (automático ou à mão) direto do app, ou baixa um arquivo para imprimir em qualquer navegador. A tela mostra o livro aberto e como cada folha sai da impressora.
 
 ### Painel do Mestre
 
@@ -88,7 +94,7 @@ Com o app publicado no Claude, a mesa usa a sala ao vivo do próprio Claude. Lá
 
 - Tema claro e escuro.
 - Funciona no computador e no celular.
-- Abre com dois cliques no `index.html`, até sem internet (só a mesa ao vivo e as contas precisam dela). As fontes vêm da internet; sem ela, o navegador usa fontes parecidas.
+- Abre com dois cliques no `index.html`, até sem internet (só a mesa ao vivo precisa dela). As fontes vêm da internet; sem ela, o navegador usa fontes parecidas.
 
 ## Capturas de tela
 
@@ -134,10 +140,9 @@ Depois abra <http://localhost:8280>. Para usar outra porta: `node serve.js 3000`
 
 ## Onde ficam as fichas
 
-- **Sem conta, fora do Claude** (arquivo aberto direto, GitHub Pages ou servidor local): no próprio navegador, no `localStorage`. Cada endereço tem as suas fichas: as do arquivo aberto com dois cliques não aparecem no site do Pages, e vice-versa.
-- **Com conta, fora do Claude**: na conta, no Firebase, com uma cópia no aparelho. Quem entra com o mesmo e-mail e a mesma senha em outro aparelho encontra lá as fichas, as campanhas e os mapas. O botão **Entrar** só aparece depois que as contas são ligadas no site: o passo a passo está em [CONTAS.md](CONTAS.md).
-- **Dentro do Claude**: na conta do Claude de cada pessoa, numa pasta própria que ninguém mais lê, com uma cópia no navegador. Lá não tem login com e-mail: vale a conta do Claude.
-- Limpar os dados do navegador apaga o que estava guardado só nele. O que está numa conta continua na conta. Use **Exportar** de vez em quando para ter uma cópia em arquivo, e **Importar** para trazer as fichas de volta ou levar para outro aparelho.
+- **Fora do Claude** (arquivo aberto direto, GitHub Pages ou servidor local): no próprio navegador, no `localStorage`. Cada endereço tem as suas fichas: as do arquivo aberto com dois cliques não aparecem no site do Pages, e vice-versa.
+- **Dentro do Claude**: na conta do Claude de cada pessoa, numa pasta própria que ninguém mais lê, com uma cópia no navegador.
+- Limpar os dados do navegador apaga as fichas guardadas só nele. Use **Exportar** de vez em quando para ter uma cópia em arquivo, e **Importar** para trazer as fichas de volta ou levar para outro aparelho. Para uma ficha só, o código `FORJA1` também serve.
 
 ## Testes
 
@@ -157,11 +162,10 @@ npm test
 | `testes/mapa.test.js` | 17 testes dos mapas: medidas em quadrados e metros, espaço por tamanho, ferramentas de desenho, névoa e o que os jogadores recebem (sem as fichas escondidas e sem o que só o mestre vê) |
 | `testes/vivo.test.js` | 28 testes da mesa ao vivo: código da mesa, dados, presença e limite de tamanho da sala |
 | `testes/rede.test.js` | 26 testes da ligação entre navegadores: pacotes MQTT, criptografia dos recados, recados em pedaços e abas que se acham por um servidor de mensagens local, inclusive com recados perdidos e com o servidor caindo |
-| `testes/nuvem.test.js` | 14 testes das contas com um Firebase de mentira (`testes/firebase-falso.js`): criar conta e entrar, cada pessoa só na própria pasta, a mesma conta em dois aparelhos, sem internet, sessão vencida, senha trocada e apagar a conta |
+| `testes/papel.test.js` | 25 testes do guia da ficha de papel: perícias com os nomes da ficha impressa, tabela de XP de 2024, moedas, altura das espécies e o que vai em cada espaço das 3 folhas, com e sem magia |
+| `testes/grimorio.test.js` | 17 testes do grimório: quais magias entram em cada opção e a ordem das páginas em cada lado das folhas, para o livreto sair certo depois de dobrado |
 
 A cada envio para o GitHub, os testes rodam sozinhos no GitHub Actions (arquivo `.github/workflows/testes.yml`). O resultado aparece na aba **Actions** do repositório.
-
-Para testar as contas no navegador sem um projeto de verdade no Firebase, veja o fim do [CONTAS.md](CONTAS.md).
 
 <details>
 <summary>Testar a mesa ao vivo com um servidor de mensagens local</summary>
@@ -207,7 +211,6 @@ forja-herois/
 ├── estilo.css            o visual (tema claro e escuro)
 ├── serve.js              servidor local opcional (npm start)
 ├── package.json          os comandos npm start e npm test
-├── CONTAS.md             como ligar as contas com e-mail e senha
 ├── js/                   carregados nesta ordem pelo index.html
 │   ├── regras.js         tabelas das regras: atributos, armas, armaduras, loja...
 │   ├── origens.js        espécies, antecedentes, talentos e opções de classe
@@ -220,18 +223,17 @@ forja-herois/
 │   ├── mapa.js           dados e contas dos mapas de batalha
 │   ├── vivo.js           regras da mesa ao vivo
 │   ├── ui.js             peças da interface e ícones
-│   ├── nuvem-config.js   a configuração das contas (veja CONTAS.md)
-│   ├── nuvem.js          contas com e-mail e senha, pelo Firebase
 │   ├── armazem.js        onde as fichas, as mesas e os mapas ficam guardados
 │   ├── comp.js           componentes usados em várias telas
 │   ├── criar.js          assistente de criação
 │   ├── nivel.js          subir de nível
 │   ├── ficha.js          ficha pronta, lista, importar e exportar
+│   ├── papel.js          guia da ficha de papel
+│   ├── grimorio.js       grimório em livreto para imprimir
 │   ├── mestre.js         telas do Painel do Mestre
 │   ├── mapaui.js         editor de mapas e o mapa na mesa ao vivo
 │   ├── rede.js           mesa ao vivo fora do Claude: ligação direta e voz
 │   ├── aovivo.js         tela da mesa ao vivo
-│   ├── conta.js          tela da conta: entrar, criar conta, trocar a senha
 │   └── app.js            início e navegação
 ├── testes/               testes automáticos (npm test) e servidores só para testes
 ├── imagens/              capturas de tela deste README

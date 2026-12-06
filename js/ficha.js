@@ -138,6 +138,7 @@ window.APP = window.APP || {};
       h('label.pv-temp', null, 'Temporários', h('input.campo.mini', { type: 'number', min: 0, inputmode: 'numeric', value: p.pvTemp, 'data-fk': 'pvt',
         onchange: e => { p.pvTemp = Math.max(0, Math.round(+e.target.value) || 0); salvar(true); A.quandoLivre(redesenhar); } })));
 
+    const temMagia = !!(d.conj.length || d.magiasExtra.some(g => g.ids.length));
     const abas = [['carac', 'Características'], ['magias', 'Magias'], ['inv', 'Inventário'], ['prof', 'Proficiências'], ['notas', 'Notas']]
       .filter(([a]) => a !== 'magias' || d.conj.length || d.magiasExtra.length);
     if (!abas.some(([a]) => a === ui.aba)) ui.aba = 'carac';
@@ -156,6 +157,8 @@ window.APP = window.APP || {};
         h('div.ficha-acoes', null,
           d.nivel < 20 ? h('a.btn.prim', { href: '#nivel-' + p.id }, A.icone('nivel'), 'Subir de nível') : null,
           h('a.btn.sec', { href: '#ajustar-' + p.id }, A.icone('editar'), 'Escolhas'),
+          h('a.btn.sec', { href: '#papel-' + p.id }, A.icone('pergaminho'), 'Ficha de papel'),
+          temMagia ? h('a.btn.sec', { href: '#grimorio-' + p.id }, A.icone('livro'), 'Grimório') : null,
           D.codigo ? h('button.btn.sec', { type: 'button', onclick: () => A.mostrarCodigo(p) }, A.icone('compartilhar'), 'Código da ficha') : null,
           A.podeBaixar() ? h('button.btn.sec', { type: 'button', onclick: () => exportar([p]) }, A.icone('baixar'), 'Exportar') :
             h('button.btn.sec', { type: 'button', onclick: () => A.mostrarTexto(arquivo(p), JSON.stringify(pacote([p]), null, 2)) }, A.icone('copiar'), 'Copiar JSON'))),
@@ -283,6 +286,8 @@ window.APP = window.APP || {};
 
     function abaMagias() {
       const out = [];
+      if (!so && temMagia) out.push(h('p.dica.grim-convite', null, A.icone('livro'), h('span', null, 'Quer as magias no papel? ',
+        h('a', { href: '#grimorio-' + p.id }, 'Monte o grimório em livreto'), ': folhas A4 dobradas ao meio, com capa, as magias separadas por nível e um índice.')));
       if (d.slots.length || d.pacto) {
         const linha = (rot, qtd, chave) => {
           const usados = Math.min(qtd, p.gastos[chave] || 0);

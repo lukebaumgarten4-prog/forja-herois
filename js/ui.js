@@ -106,7 +106,6 @@ window.APP = window.APP || {};
     girar: '<path d="M19.5 12a7.5 7.5 0 11-2.2-5.3"/><path d="M19.5 4v4.5H15"/>',
     ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
     conta: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.9-4.2 3.8-6.4 7.5-6.4s6.6 2.2 7.5 6.4"/>',
-    nuvemOk: '<path d="M7 18.5h10.5a4 4 0 00.6-8 5.5 5.5 0 00-10.7-1.3A4.6 4.6 0 007 18.5z"/><path d="M9.5 13.5l2 2 3.5-4"/>',
     cadeado: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 017 0v3"/>'
   };
   const NS = 'http://www.w3.org/2000/svg';
