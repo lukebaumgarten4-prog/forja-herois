@@ -7,13 +7,20 @@ window.APP = window.APP || {};
   /* Onde os dados estão. qual = 'fichas' | 'mesas'; sem qual, segue a tela aberta. */
   A.statusTexto = function (qual) {
     const mesas = qual ? qual === 'mesas' : /^#mesa/.test(location.hash);
+    const email = A.armazem.modo() === 'nuvem';      /* conta de e-mail e senha (fora do Claude) */
     switch (mesas ? A.mesas.estado() : A.store.estado) {
-      case 'nuvem': return mesas ? 'Mesas salvas na sua conta do Claude. Só você vê.' : 'Salvas na sua conta do Claude. Só você vê estas fichas.';
+      case 'nuvem':
+        if (email) return mesas ? 'Mesas salvas na sua conta. Só você vê.' : 'Salvas na sua conta: aparecem em qualquer aparelho em que você entrar. Só você vê.';
+        return mesas ? 'Mesas salvas na sua conta do Claude. Só você vê.' : 'Salvas na sua conta do Claude. Só você vê estas fichas.';
       case 'conectando': return 'Conectando à sua conta…';
       case 'lento': return 'Sua conta ainda não respondeu; mostrando a cópia deste navegador.';
       case 'erro': return 'Não deu para falar com sua conta. As ' + (mesas ? 'mesas' : 'fichas') + ' estão salvas neste navegador.';
+      case 'offline': return 'Sem internet: o que você muda fica neste aparelho e sobe para a conta quando a conexão voltar.';
+      case 'sessao': return 'Sua sessão terminou: entre de novo (botão de conta, no topo) para sincronizar. Até lá, as mudanças ficam neste aparelho.';
       case 'somente-leitura': return 'Sem permissão para salvar na conta: mudanças ficam neste navegador.';
-      default: return mesas ? 'Mesas salvas neste navegador.' : 'Salvas neste navegador.';
+      default:
+        if (A.nuvem && A.nuvem.configurada() && A.armazem.modo() === 'local') return (mesas ? 'Mesas salvas' : 'Salvas') + ' só neste navegador. Entre numa conta (no topo) para levar para outros aparelhos.';
+        return mesas ? 'Mesas salvas neste navegador.' : 'Salvas neste navegador.';
     }
   };
 
@@ -56,8 +63,9 @@ window.APP = window.APP || {};
     const rota = location.hash.replace(/^#/, '') || 'inicio';
     document.querySelectorAll('.nav a').forEach(a => {
       const alvo = a.getAttribute('href').slice(1);
-      if (alvo === rota || (alvo === 'fichas' && /^(ficha-|nivel-|ajustar-)/.test(rota)) || (alvo === 'mesas' && (rota.startsWith('mesa-') || rota.startsWith('ver-')))) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (alvo === rota || (alvo === 'fichas' && /^(ficha-|nivel-|ajustar-)/.test(rota)) || (alvo === 'mesas' && /^(mesa-|ver-|mapa-)/.test(rota))) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
+    raiz.classList.toggle('tela-larga', rota.startsWith('mapa-'));
     try {
       if (rota === 'inicio') A.telaInicio(raiz);
       else if (rota === 'criar') A.telaCriar(raiz);
@@ -67,8 +75,10 @@ window.APP = window.APP || {};
       else if (rota.startsWith('ajustar-')) A.telaAjustar(raiz, rota.slice(8));
       else if (rota === 'mesas') A.telaMesas(raiz);
       else if (rota.startsWith('mesa-')) A.telaMesa(raiz, rota.slice(5));
+      else if (rota.startsWith('mapa-')) A.telaMapa(raiz, rota.slice(5));
       else if (rota === 'ao-vivo') A.telaVivo(raiz);
       else if (rota.startsWith('ver-')) A.telaVerFicha(raiz, rota.slice(4));
+      else if (rota === 'conta') A.telaConta(raiz);
       else A.telaInicio(raiz);
     } catch (e) {
       console.error(e);
@@ -78,6 +88,7 @@ window.APP = window.APP || {};
     const st = document.getElementById('status-armazem');
     if (st) st.textContent = A.statusTexto();
     if (A.vivo) A.vivo.barra();
+    if (A.conta) A.conta.pintar();
   };
 
   function iniciar() {
@@ -92,6 +103,7 @@ window.APP = window.APP || {};
     document.getElementById('nav-criar').addEventListener('click', e => { e.preventDefault(); A.iniciarCriacao(); });
 
     A.armazem.iniciar();
+    A.conta.iniciar();
     A.armazem.ouvir(mudou => {
       const rota = location.hash.replace(/^#/, '');
       const st = document.getElementById('status-armazem');
@@ -107,6 +119,12 @@ window.APP = window.APP || {};
       if (st) st.textContent = A.statusTexto();
       if (/^(inicio|mesas|$)/.test(rota)) { if (!document.querySelector('dialog[open]')) A.render(); }
       else if (mudou && rota.startsWith('mesa-')) A.render();
+    });
+    /* Mapas: a aba da campanha e o editor acompanham o que vem da conta (o editor troca só os dados, sem perder a vista). */
+    A.mapas.ouvir(mudou => {
+      const rota = location.hash.replace(/^#/, '');
+      if (rota.startsWith('mapa-')) { if (mudou || A.mapas.obter(rota.slice(5))) A.telaMapa(document.getElementById('app'), rota.slice(5)); }
+      else if (rota.startsWith('mesa-') && A.ui.mesa && A.ui.mesa.aba === 'mapas' && !document.querySelector('dialog[open]')) A.render();
     });
     window.addEventListener('hashchange', () => {
       A.render();

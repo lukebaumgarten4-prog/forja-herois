@@ -86,7 +86,28 @@ window.APP = window.APP || {};
     microfone: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M8.5 21h7"/>',
     mudo: '<path d="M15 10V6a3 3 0 00-5.8-1.1M9 9v2a3 3 0 004.6 2.5"/><path d="M5.5 11a6.5 6.5 0 009.55 5.74M18.5 11a6.5 6.5 0 01-1.5 4.2M12 17.5V21M8.5 21h7M3.5 3.5l17 17"/>',
     fone: '<path d="M4 15.5V12a8 8 0 0116 0v3.5"/><rect x="3.5" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16" y="14" width="4.5" height="6.5" rx="1.5"/>',
-    telaCheia: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'
+    telaCheia: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
+    /* Mapas */
+    mapa: '<path d="M3.5 6.5L9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5-5.5 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
+    cursor: '<path d="M6 3.5l12 9-5.6.9-3 5.1z"/>',
+    pincel: '<path d="M19.6 4.4c-1.9 1.1-6.9 6.2-8.5 8.4l1.9 1.9c2.2-1.6 7.3-6.6 8.5-8.5a1.3 1.3 0 00-1.9-1.8z"/><path d="M11 12.9c-2-.2-3.8 1.3-3.9 3.3-.1 1.5-.9 2.5-2.4 2.9 2.8 1 6.3.6 7.8-1.2.9-1.1.9-2.4.5-3.1"/>',
+    retangulo: '<rect x="4" y="6" width="16" height="12" rx="1.5"/><rect x="7.5" y="9.5" width="9" height="5" fill="currentColor" stroke="none" opacity=".35"/>',
+    sala: '<rect x="3.5" y="3.5" width="17" height="17" rx="1"/><path d="M3.5 8.5h4M11.5 3.5v5M15.5 8.5h5M3.5 15.5h6.5M14 15.5h6.5M10 8.5h6"/>',
+    balde: '<path d="M4.5 10l6.5-6 7 7-6.5 6.5z"/><path d="M4.5 10c-1.2 2.6-.6 4.6 1 6.1"/><path d="M19.5 14.5c0 1.3 1 2.3 1 3.4a1.5 1.5 0 01-3 0c0-1.1 1-2.1 2-3.4z"/>',
+    objeto: '<path d="M4 7.5l8-4 8 4v9l-8 4-8-4z"/><path d="M4 7.5l8 4 8-4M12 11.5v9"/>',
+    borracha: '<path d="M14.2 4.3l5.5 5.5-8.8 8.7H6.5L3.8 15.8a1.4 1.4 0 010-2z"/><path d="M9.3 9.3l5.4 5.4M10.9 18.5H20"/>',
+    nuvem: '<path d="M7 18.5h10.5a4 4 0 00.6-8 5.5 5.5 0 00-10.7-1.3A4.6 4.6 0 007 18.5z"/>',
+    regua: '<path d="M3.5 15.5l12-12 5 5-12 12z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/>',
+    alvo: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+    zoomMais: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5M10.5 7.5v6M7.5 10.5h6"/>',
+    zoomMenos: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5M7.5 10.5h6"/>',
+    enquadrar: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><rect x="8.5" y="8.5" width="7" height="7" rx="1"/>',
+    refazer: '<path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/>',
+    girar: '<path d="M19.5 12a7.5 7.5 0 11-2.2-5.3"/><path d="M19.5 4v4.5H15"/>',
+    ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+    conta: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.9-4.2 3.8-6.4 7.5-6.4s6.6 2.2 7.5 6.4"/>',
+    nuvemOk: '<path d="M7 18.5h10.5a4 4 0 00.6-8 5.5 5.5 0 00-10.7-1.3A4.6 4.6 0 007 18.5z"/><path d="M9.5 13.5l2 2 3.5-4"/>',
+    cadeado: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 017 0v3"/>'
   };
   const NS = 'http://www.w3.org/2000/svg';
   function svgDe(markup, viewBox, cls) {

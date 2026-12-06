@@ -107,7 +107,7 @@ window.DND = window.DND || {};
 
   /* ---------- presença: o que cada um mostra para a mesa ---------- */
   function limparTela(t) {
-    const o = obj(t), r = { ini: null, txt: null, img: null };
+    const o = obj(t), r = { ini: null, txt: null, img: null, mapa: null };
     const i = obj(o.ini);
     if (Array.isArray(i.l)) {
       const l = i.l.slice(0, LIM.ini).filter(Array.isArray).map(e => [
@@ -120,6 +120,9 @@ window.DND = window.DND || {};
     if (tt || cc.trim()) r.txt = { t: tt, c: cc };
     const g = obj(o.img);
     if (typeof g.k === 'string' && ID_ROL.test(g.k)) r.img = { k: g.k, n: linha(g.n, LIM.legenda) };
+    /* o mapa de batalha: só a marca da versão (o mapa vai à parte, nos documentos mapas-ao-vivo e mapas-estado) */
+    const mp = obj(o.mapa);
+    if (typeof mp.k === 'string' && ID_ROL.test(mp.k)) r.mapa = { k: mp.k };
     return r;
   }
   /* null = não é uma pessoa da Forja nesta mesa (outra página, ou presença ainda vazia) */
@@ -140,12 +143,16 @@ window.DND = window.DND || {};
       r.personagem = linha(o.personagem, LIM.personagem);
       r.classe = linha(o.classe, LIM.classe);
       r.cortes = (Array.isArray(o.cortes) ? o.cortes : []).filter((c, i, a) => CORTES.includes(c) && a.indexOf(c) === i);
+      /* o pedido para mover a própria ficha no mapa (o mestre confere e aplica) */
+      r.mov = D.mapa ? D.mapa.limparPedido(o.mov) : null;
     } else {
       r.mesa = linha(o.mesa, LIM.mesa);
       r.ligacao = link(o.ligacao);
       r.tela = limparTela(o.tela);
       r.encerrada = o.encerrada === true;
     }
+    /* o sinal (ping) no mapa: todos veem */
+    r.ping = D.mapa ? D.mapa.limparPing(o.ping) : null;
     return r;
   }
 

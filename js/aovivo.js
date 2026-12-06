@@ -3,11 +3,12 @@
    Os amigos entram com esse código e com a ficha (colando o código da ficha ou escolhendo uma salva).
    Cada pessoa publica uma presença pequena (quem é, a ficha, as últimas rolagens; o mestre, o link da
    ligação e o que mostra na tela) e todo mundo vê todo mundo. A imagem do mestre vai à parte, num
-   documento (mesas-ao-vivo/<id do mestre>), porque não cabe na presença. A sala vem de um de dois lugares:
-   - dentro do Claude, a sala ao vivo do Claude (capacidade room). Lá não existe microfone nem vídeo: a
-     ligação é por fora (Discord, Meet...) e a "tela do mestre" mostra ordem de iniciativa, texto e imagem;
+   documento (mesas-ao-vivo/<id do mestre>), porque não cabe na presença; o mapa de batalha também, em dois
+   (mapas-ao-vivo e mapas-estado, veja "o mapa na mesa"). A sala vem de um de dois lugares:
+   - dentro do Claude, a sala ao vivo do Claude (capacidade room). Lá não existe microfone: a ligação é por
+     fora (Discord, Meet...) e a "tela do mestre" mostra ordem de iniciativa, texto, imagem e o mapa;
    - fora do Claude (GitHub Pages, o arquivo no computador), js/rede.js: os navegadores se ligam direto e
-     a sala ganha voz e compartilhamento de tela (sala.midia). */
+     a sala ganha voz (sala.midia). */
 window.APP = window.APP || {};
 (function (A, D) {
   'use strict';
@@ -50,19 +51,22 @@ window.APP = window.APP || {};
   function novo() {
     return {
       fase: 'fora', papel: '', codigo: '', nome: '', desde: 0, aviso: '',
-      mesaId: '', ligacao: '', tela: { ini: false, txt: null, img: null }, encerrada: false, imagem: null, imgOcupada: false,
+      mesaId: '', ligacao: '', tela: { ini: false, txt: null, img: null, mapa: null }, encerrada: false, imagem: null, imgOcupada: false,
       fichaId: '', solta: null, soltaCod: '', fichaCod: '', cortes: [], personagem: '', classe: '', vezFicha: 0,
       sala: null, desligar: [], conectado: true, tentativas: 0,
       pares: [], log: [], vistos: new Map(), minhas: [], aplicando: new Map(), avisados: new Set(),
       mestreVisto: false, semMestre: false, outroMestre: false, encerradaVista: false,
-      imgPara: '', imgDesligar: null, imagemRemota: null, ultimaPub: '', cortesPub: []
+      imgPara: '', imgDesligar: null, imagemRemota: null, ultimaPub: '', cortesPub: [],
+      /* o mapa: o mestre publica (mapaPub); o jogador acompanha (mapaPara...) e pede para mover a ficha (mov) */
+      mapaPub: novoPub(), mapaPara: '', mapaDesligar: [], mapaBase: null, mapaEstado: null, mapaVista: null,
+      mov: null, movN: 0, ping: null, vistosMov: new Map(), vistosPing: new Map()
     };
   }
   /* rascunhos dos formulários (sobrevivem aos redesenhos) */
   const U = {
     criar: { mesa: '', nova: '', nome: null, ligacao: '' },
     entrar: { codigo: '', nome: null, modo: 'colar', texto: '', lida: null, erro: '', fichaId: '', guardar: true },
-    txt: { t: '', c: '' }, legenda: '', link: null,
+    txt: { t: '', c: '' }, legenda: '', link: null, mapa: '',
     dado: { qtd: 1, mod: 0, modo: 'normal', expr: '', rot: '', secreta: false, per: 'perc', tr: 'des' }
   };
   let erroLobby = '';
@@ -93,10 +97,9 @@ window.APP = window.APP || {};
     S.conectado = true;
     S.desligar.push(sala.onPeers(ch => { if (S.sala === sala) aoMudar(ch.peers); }, e => { if (S.sala === sala) caiu(e); }));
     S.desligar.push(sala.onConnection(ok => { if (S.sala === sala) aoConexao(ok); }, () => {}));
-    if (sala.midia) {                                    /* fora do Claude: voz e tela (de novo, se a sala voltou) */
+    if (sala.midia) {                                    /* fora do Claude: a voz (de novo, se a sala voltou) */
       S.desligar.push(sala.midia.aoMudar(() => { if (S.sala === sala) midiaMudou(); }));
       aplicarVoz();
-      aplicarTela();
       ritmoFala();
     }
   }
@@ -148,6 +151,8 @@ window.APP = window.APP || {};
   function terminar(msg) {
     soltarSala();
     pararImagem();
+    pararMapa();
+    fecharVista();
     pararMidia();
     S = novo();
     erroLobby = msg || '';
@@ -169,6 +174,7 @@ window.APP = window.APP || {};
       const primeira = !S.vistos.has(par.peer);
       const vistos = S.vistos.get(par.peer) || new Set();
       S.vistos.set(par.peer, vistos);
+      sinaisDoMapa(par.peer, p, chave, primeira);
       const novas = p.rolagens.filter(r => !vistos.has(r.id));
       if (!novas.length) return;
       novas.forEach(r => vistos.add(r.id));
@@ -186,12 +192,14 @@ window.APP = window.APP || {};
       if (m && m.p.encerrada && !S.encerradaVista) { S.encerradaVista = true; A.ls.del(GUARDA); }
       else if (m && !m.p.encerrada) S.encerradaVista = false;
       seguirImagem();
+      seguirMapa();
     } else if (S.papel === 'mestre') {
       S.outroMestre = !!m;
       pares.forEach(x => { if (!x.eu && x.p.papel === 'jogador' && x.p.ficha) aplicarFicha(x.chave, x.p.ficha, x.p.nome); });
     }
     if (midia()) sincronizarSons();                    /* o volume de cada um segue a pessoa (chave) */
     pedir('topo', 'avisos', 'tela', 'ligacao', 'pessoas', 'log');
+    if (MV && MV.dica) MV.dica.textContent = dicaMapa();
   }
   /* O mestre da mesa: se houver dois (código repetido, outra aba), vale quem chegou primeiro. */
   function mestre() {
@@ -284,13 +292,15 @@ window.APP = window.APP || {};
       p.cortes = S.cortes.slice();
       p.personagem = S.personagem;
       p.classe = S.classe;
+      if (S.mov) p.mov = S.mov;
     } else {
       const m = A.mesas.obter(S.mesaId);
       p.mesa = V.linha(m ? m.nome : '', V.LIM.mesa);
       p.ligacao = S.ligacao;
-      p.tela = { ini: S.tela.ini && m ? V.telaIniciativa(m) : null, txt: S.tela.txt, img: S.tela.img };
+      p.tela = { ini: S.tela.ini && m ? V.telaIniciativa(m) : null, txt: S.tela.txt, img: S.tela.img, mapa: S.tela.mapa && S.mapaPub.base ? { k: S.mapaPub.base } : null };
       p.encerrada = S.encerrada;
     }
+    if (S.ping) p.ping = S.ping;
     return p;
   }
   /* Só manda quando muda; a sala junta as mudanças e entrega a todos. */
@@ -344,7 +354,8 @@ window.APP = window.APP || {};
   async function abrirComoMestre(o, minha) {
     Object.assign(S, { papel: 'mestre', nome: o.nome, mesaId: o.mesaId, ligacao: o.ligacao || '', desde: Date.now() });
     if (o.tela) {
-      S.tela = { ini: o.tela.ini === true, txt: V.limparTela({ txt: o.tela.txt }).txt, img: V.limparTela({ img: o.tela.img }).img };
+      const mp = o.tela.mapa && typeof o.tela.mapa.id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(o.tela.mapa.id) ? { id: o.tela.mapa.id } : null;
+      S.tela = { ini: o.tela.ini === true, txt: V.limparTela({ txt: o.tela.txt }).txt, img: V.limparTela({ img: o.tela.img }).img, mapa: mp };
       /* de volta à mesa (a página recarregou): os campos mostram o que está na tela, para dar para atualizar */
       if (S.tela.txt && !U.txt.t && !U.txt.c) U.txt = { t: S.tela.txt.t || '', c: S.tela.txt.c || '' };
       if (S.tela.img && !U.legenda) U.legenda = S.tela.img.n || '';
@@ -369,8 +380,10 @@ window.APP = window.APP || {};
     if (!S.sala) throw { code: 'sem-codigos' };
     S.fase = 'dentro';
     if (S.tela.img) await recuperarImagem(minha);
+    if (S !== minha) return;
     guardarSessao();
     publicar();
+    if (S.tela.mapa) agendarMapa(true);           /* de volta à mesa: o mapa volta para os jogadores */
     pedir();
   }
   async function abrirComoJogador(o, minha) {
@@ -459,6 +472,8 @@ window.APP = window.APP || {};
     A.ls.del(GUARDA);
     soltarSala();
     pararImagem();
+    pararMapa();
+    fecharVista();
     pararMidia();
     S = novo();
     erroLobby = '';
@@ -467,6 +482,7 @@ window.APP = window.APP || {};
   function encerrar() {
     A.confirmar('Encerrar a mesa ao vivo?', 'Os jogadores recebem o aviso de que a mesa acabou, a tela do mestre se apaga e o código para de valer. A campanha continua no Painel do Mestre, com os jogadores e as fichas que chegaram.', 'Encerrar mesa', () => {
       S.encerrada = true;
+      if (S.tela.mapa) { S.tela.mapa = null; apagarDocsMapa(); }
       publicar();
       apagarImagem();
       const minha = S;
@@ -581,16 +597,264 @@ window.APP = window.APP || {};
     S.imagemRemota = null;
   }
 
-  /* ---------- voz e tela compartilhada (só fora do Claude: a sala de js/rede.js traz sala.midia) ---------- */
+  /* ---------- o mapa na mesa ----------
+     O mestre escolhe um mapa da campanha (Painel do Mestre > Mapas) e ele aparece para todos. O mapa vai em
+     dois documentos do mestre: mapas-ao-vivo/<id> (a parte fixa: terreno, objetos e imagem, sem o que só o
+     mestre vê) e mapas-estado/<id> (as fichas que os jogadores podem ver e a névoa). A presença do mestre leva
+     só a marca da versão (tela.mapa.k). O jogador pede para mover a ficha dele pela presença (mov) e o
+     mestre confere (D.mapa.pedidoValido) e aplica; o sinal (ping) vai na presença de quem clicou. */
+  const MP = D.mapa;
+  const CORES_PING = ['#ffd166', '#4cc9f0', '#ff6b9a', '#7ee081', '#ff9f43', '#c084fc', '#5eead4', '#f9a8d4'];
+  const OPC_VIVO = { letra: 'g', pincel: 2, objeto: 'arvore', tamObj: 0, nevoa: 'revelar', forma: 'pincel', borracha: 'objetos' };
+  const LIMITE_MAPA = 236 * 1024;              /* um documento da conta guarda até 240 KB */
+  const ESPERA_PEDIDO = 6000;                  /* a posição pedida pelo jogador espera a resposta do mestre até 6 s */
+  const docMapa = uid => C.db.doc('mapas-ao-vivo/' + uid);
+  const docEstadoMapa = uid => C.db.doc('mapas-estado/' + uid);
+  function novoPub() { return { base: '', estado: '', rodando: false, denovo: false, proxBase: 0, avisou: false }; }
+  const mapasDaMesa = () => A.mapas.lista().filter(x => x.mesaId === S.mesaId);
+  const mapaVivo = () => (S.papel === 'mestre' && S.tela.mapa ? A.mapas.obter(S.tela.mapa.id) : null);
+  const mapaNaTela = () => (S.papel === 'mestre' ? mapaVivo() : S.mapaVista);
+  const minhaChave = () => { const x = S.pares.find(p => p.eu); return x ? x.chave : ''; };
+  function corPessoa(chave) {
+    let n = 0;
+    for (let i = 0; i < chave.length; i++) n = (Math.imul(n, 31) + chave.charCodeAt(i)) >>> 0;
+    return CORES_PING[1 + n % (CORES_PING.length - 1)];
+  }
+
+  /* mestre: pôr, trocar e tirar o mapa da tela */
+  function mostrarMapa(id) {
+    if (S.papel !== 'mestre' || S.fase !== 'dentro') return false;
+    const m = A.mapas.obter(id);
+    if (!m || m.mesaId !== S.mesaId) return false;
+    if (!C.db || !C.uid || C.pode === false) { A.aviso('Sua conta não pode mandar mapas para a mesa neste app (precisa de acesso de Colaborador ou Editor).', 'erro'); return false; }
+    if (S.tela.mapa && S.tela.mapa.id === m.id) return true;
+    S.tela.mapa = { id: m.id };
+    S.mapaPub = novoPub();
+    guardarSessao();
+    agendarMapa(true);
+    pedir('mapa', 'tela', 'controles');
+    return true;
+  }
+  function tirarMapa(calado) {
+    if (!S.tela.mapa) return;
+    S.tela.mapa = null;
+    S.mapaPub = novoPub();
+    clearTimeout(tMapa);
+    tMapa = 0;
+    publicar();
+    guardarSessao();
+    apagarDocsMapa();
+    pedir('mapa', 'tela', 'controles');
+    if (!calado) A.aviso('O mapa saiu da tela dos jogadores.');
+  }
+  function apagarDocsMapa() {
+    if (!C.db || !C.uid) return;
+    docMapa(C.uid).delete().catch(() => {});
+    docEstadoMapa(C.uid).delete().catch(() => {});
+  }
+  /* manda o que mudou (um envio por vez; o que mudar no meio vai logo depois) */
+  let tMapa = 0;
+  function agendarMapa(rapido) {
+    if (S.papel !== 'mestre' || S.fase !== 'dentro' || !S.tela.mapa) return;
+    if (rapido) { clearTimeout(tMapa); tMapa = 0; enviarMapa(); return; }
+    if (!tMapa) tMapa = setTimeout(() => { tMapa = 0; enviarMapa(); }, 180);
+  }
+  async function enviarMapa() {
+    const P = S.mapaPub, minha = S;
+    if (P.rodando) { P.denovo = true; return; }
+    P.rodando = true;
+    try { await passoMapa(minha, P); } catch (e) { if (S === minha && S.mapaPub === P) falhaMapa(e, P); }
+    P.rodando = false;
+    if (S === minha && S.mapaPub === P && P.denovo) { P.denovo = false; agendarMapa(); }
+  }
+  async function passoMapa(minha, P) {
+    if (!S.tela.mapa || !C.db || !C.uid) return;
+    const m = mapaVivo();
+    if (!m) {
+      if (A.mapas.estado() !== 'conectando') { tirarMapa(true); A.aviso('O mapa que estava na mesa não existe mais.'); }
+      return;
+    }
+    const base = MP.paraJogadores(m), bj = JSON.stringify(base);
+    if (bj.length > LIMITE_MAPA) { tirarMapa(true); A.aviso('Este mapa ficou grande demais para a mesa ao vivo. Use uma imagem de fundo menor (Configurar, no editor do mapa).', 'erro'); return; }
+    const k = MP.resumo(bj);
+    if (k !== P.base) {
+      const falta = P.proxBase - Date.now();
+      if (falta > 0) setTimeout(() => { if (S === minha && S.mapaPub === P) agendarMapa(); }, falta + 30);
+      else {
+        await docMapa(C.uid).set({ k, codigo: S.codigo, t: Date.now(), b: base });
+        if (S !== minha || S.mapaPub !== P) return;
+        const primeira = !P.base;
+        P.base = k;
+        P.proxBase = Date.now() + (bj.length > 60000 ? 2500 : 500);   /* com imagem, no máximo a cada 2,5 s */
+        publicar();
+        if (primeira) A.aviso('O mapa está na tela de todo mundo.');
+      }
+    }
+    if (!P.base) return;                       /* a parte fixa vai primeiro */
+    const e = MP.estadoVivo(m, A.mesas.obter(S.mesaId)), ej = P.base + '|' + JSON.stringify(e);
+    if (ej === P.estado) return;
+    await docEstadoMapa(C.uid).set({ k: P.base, codigo: S.codigo, t: Date.now(), e });
+    if (S === minha && S.mapaPub === P) P.estado = ej;
+  }
+  function falhaMapa(e, P) {
+    const code = e && e.code;
+    if (code === 'invalid_argument' || code === 'permission_denied' || code === 'not_permitted') {
+      C.pode = false;
+      tirarMapa(true);
+      A.aviso('Sua conta não pode mandar mapas para a mesa neste app (precisa de acesso de Colaborador ou Editor).', 'erro');
+    } else if (code === 'quota_exceeded') {
+      tirarMapa(true);
+      A.aviso('O espaço do app acabou: não deu para mandar o mapa.', 'erro');
+    } else {
+      if (!P.avisou) { P.avisou = true; A.aviso('Não consegui atualizar o mapa dos jogadores agora. Tentando de novo…', 'erro'); }
+      const minha = S;
+      setTimeout(() => { if (S === minha && S.mapaPub === P) agendarMapa(); }, 4000);
+    }
+  }
+
+  /* jogador: acompanha os dois documentos do mestre */
+  function seguirMapa() {
+    const gm = mestre();
+    const alvo = gm && gm.by && gm.p.tela && gm.p.tela.mapa && C.db ? gm.by : '';
+    if (alvo === S.mapaPara) return;
+    pararMapa();
+    S.mapaPara = alvo;
+    if (alvo) {
+      const minha = S;
+      const ouvir = (d, fn) => {
+        try { S.mapaDesligar.push(d.onSnapshot(snap => { if (S === minha) fn(snap.exists ? snap.data() : null); }, () => { if (S === minha) fn(null); })); }
+        catch (e) { /* esta página não lê o banco */ }
+      };
+      ouvir(docMapa(alvo), o => {
+        S.mapaBase = o && o.codigo === S.codigo && typeof o.k === 'string' ? MP.limparBase(o.b) : null;
+        montarMapaJogador();
+      });
+      ouvir(docEstadoMapa(alvo), o => {
+        S.mapaEstado = o && o.codigo === S.codigo && o.e && typeof o.e === 'object' ? o.e : null;
+        montarMapaJogador();
+      });
+    }
+    pedir('mapa', 'tela');
+  }
+  function pararMapa() {
+    S.mapaDesligar.forEach(f => { try { f(); } catch (e) { /* já parou */ } });
+    S.mapaDesligar = [];
+    S.mapaPara = '';
+    S.mapaBase = null;
+    S.mapaEstado = null;
+    S.mapaVista = null;
+  }
+  function montarMapaJogador() {
+    const b = S.mapaBase, antes = S.mapaVista;
+    S.mapaVista = b ? MP.montarVista(b, S.mapaEstado ? MP.limparEstado(S.mapaEstado, b.cols, b.lins) : null) : null;
+    if (!antes !== !S.mapaVista || (antes && S.mapaVista && antes.id !== S.mapaVista.id)) { pedir('mapa'); return; }
+    if (MV) { MV.vista.chegou(); if (MV.dica) MV.dica.textContent = dicaMapa(); }
+  }
+  function pedirMovimento(id, x, y) {
+    S.mov = { id, x, y, n: ++S.movN };
+    publicar();
+    setTimeout(() => { if (MV) MV.vista.chegou(); }, ESPERA_PEDIDO + 100);   /* sem resposta: a ficha volta */
+  }
+  function mandarPing(x, y) {
+    S.ping = { x, y, t: Date.now() };
+    publicar();
+  }
+  /* O que chegou na presença de alguém: sinal no mapa e (para o mestre) pedido de movimento.
+     O que já estava lá quando a pessoa apareceu não vale de novo. */
+  function sinaisDoMapa(peer, p, chave, primeira) {
+    if (p.ping) {
+      const t0 = S.vistosPing.get(peer);
+      S.vistosPing.set(peer, p.ping.t);
+      if (!primeira && t0 !== p.ping.t && MV && mapaNaTela()) {
+        const gm = p.papel === 'mestre';
+        MV.vista.ping(p.ping.x, p.ping.y, gm ? CORES_PING[0] : corPessoa(chave), gm ? (p.nome || 'Mestre') : (p.personagem || p.nome));
+      }
+    }
+    if (S.papel === 'mestre' && p.papel === 'jogador' && p.mov) {
+      const n0 = S.vistosMov.get(peer);
+      S.vistosMov.set(peer, p.mov.n);
+      if (!primeira && n0 !== p.mov.n) aplicarMovimento(chave, p.mov);
+    }
+  }
+  /* pedido recusado (ficha de outra pessoa, mapa travado): nada muda, e a ficha do jogador volta sozinha */
+  function aplicarMovimento(chave, mov) {
+    const m = mapaVivo();
+    const f = m && MP.pedidoValido(m, A.mesas.obter(S.mesaId), chave, mov);
+    if (!f || (f.x === mov.x && f.y === mov.y)) return;
+    MP.moverFicha(m, f.id, mov.x, mov.y);
+    A.mapas.salvar(m, true);                   /* A.mapas.aoSalvar (lá embaixo) manda para os jogadores */
+  }
+
+  /* A vista do mapa na mesa: uma por página, guardada entre os redesenhos (câmera, seleção e animações). */
+  let MV = null;
+  function vistaDoMapa() {
+    const gm = S.papel === 'mestre', chave = S.codigo + '|' + S.papel + '|' + S.desde;
+    if (MV && MV.chave === chave) return MV;
+    fecharVista();
+    let antes = null;
+    const op = gm ? {
+      modo: 'mestre', mapa: mapaVivo, mesa: () => A.mesas.obter(S.mesaId), opc: OPC_VIVO, ferramenta: 'mover',
+      barra: ['mover', 'regua', 'ping', 'revelar', 'esconder'], corPing: CORES_PING[0], cls: 'vivo-vista',
+      antes: () => { const m = mapaVivo(); antes = m ? JSON.stringify({ fichas: m.fichas, nevoa: m.nevoa }) : null; },
+      depois: () => { const m = mapaVivo(); if (m) A.mapas.salvar(m, true); pintarLadoMapa(); },
+      desfazer: () => { const m = mapaVivo(); if (m && antes) { Object.assign(m, JSON.parse(antes)); A.mapas.salvar(m, true); } },
+      aoSelecionar: () => pintarLadoMapa(),
+      aoSoltar: (dado, x, y) => {
+        const m = mapaVivo();
+        if (!m) return;
+        const r = A.mapaPorNoMapa(m, dado, x, y);
+        if (!r) { A.aviso('Este mapa já tem o máximo de ' + MP.LIM.fichas + ' fichas.'); return; }
+        if (r.f) A.mapas.salvar(m, true); else A.aviso(dado.nome + ' já está no mapa.');
+        MV.vista.selecionar({ tipo: 'ficha', id: (r.f || r.ja).id });
+      },
+      aoPing: mandarPing
+    } : {
+      modo: 'jogador', mapa: () => S.mapaVista, eu: minhaChave, opc: OPC_VIVO, ferramenta: 'mover',
+      barra: ['mover', 'regua', 'ping'], cls: 'vivo-vista',
+      get corPing() { return corPessoa(minhaChave()); },
+      aoMoverFicha: pedirMovimento, aoPing: mandarPing
+    };
+    MV = { chave, vista: A.mapaVista(op), mapaId: '', dica: null, lado: gm ? h('aside.vivo-mapa-lado', { 'aria-label': 'Fichas do mapa' }) : null };
+    return MV;
+  }
+  function fecharVista() {
+    if (!MV) return;
+    MV.vista.destruir();
+    MV = null;
+  }
+  const ctxMapa = () => ({
+    mapa: mapaVivo, mesa: () => A.mesas.obter(S.mesaId), vista: MV.vista,
+    mexer: fn => { const m = mapaVivo(); if (!m) return; fn(m); A.mapas.salvar(m, true); pintarLadoMapa(); MV.vista.desenhar(); }
+  });
+  /* o painel do lado (mestre): a ficha escolhida e a lista da campanha para pôr no mapa */
+  function pintarLadoMapa(seLivre) {
+    if (!MV || !MV.lado || !mapaVivo()) return;
+    if (seLivre && MV.lado.contains(document.activeElement)) return;    /* alguém digitando ali: depois */
+    const ctx = ctxMapa();
+    A.trocar(MV.lado, A.mapaPainelSelecao(ctx), h('section.mapa-lado-fichas', null, h('h3', null, A.icone('grupo'), 'Fichas'), A.mapaPainelFichas(ctx)));
+  }
+  function dicaMapa() {
+    const m = mapaNaTela();
+    if (!m) return '';
+    if (S.papel === 'mestre') {
+      return 'Arraste as fichas; a névoa (Revelar e Esconder) muda o que os jogadores veem na hora. ' +
+        (m.livre ? 'Cada jogador também move a ficha do próprio personagem.' : 'Só você move as fichas agora.');
+    }
+    const eu = minhaChave(), minha = m.fichas.some(f => f.dono && f.dono === eu);
+    return (!minha ? 'O mestre ainda não pôs o seu personagem no mapa. ' :
+      m.livre ? 'Arraste a sua ficha (a do anel azul) para andar. ' : 'O mestre travou as fichas: só ele move agora. ') +
+      'A régua mede distâncias (cada quadrado vale 1,5 m) e o sinal mostra um ponto para a mesa toda.';
+  }
+
+  /* ---------- voz (só fora do Claude: a sala de js/rede.js traz sala.midia) ---------- */
   const midia = () => (S.sala && S.sala.midia) || null;
   const novaVoz = () => ({ on: false, mudo: false, pedindo: false, stream: null, track: null, erro: '', bloqueado: false, ctx: null, an: null, buf: null });
   let VZ = novaVoz();                          /* a minha voz */
-  const TL = { track: null, pedindo: false };  /* a tela que o mestre compartilha */
   const sons = new Map();                      /* peer -> <audio> com a voz da pessoa */
   const volumes = new Map();                   /* chave da pessoa -> volume de 0 a 1 (vale também depois de uma reconexão) */
   const FALA_REMOTA = 0.02, FALA_LOCAL = 0.03, FALA_SEGURA = 450;
   const ultimaFala = new Map();
-  let falandoAgora = new Set(), tFala = 0, ultimaMidia = '';
+  let falandoAgora = new Set(), tFala = 0;
   const viva = t => (t && t.readyState === 'live' ? t : null);
 
   function erroMic(e) {
@@ -669,16 +933,12 @@ window.APP = window.APP || {};
     aplicarVoz();
     pedir('ligacao', 'topo', 'pessoas');
   }
-  /* Passa a voz e a tela para a sala (de novo, quando a sala volta de uma queda). */
+  /* Passa a voz para a sala (de novo, quando a sala volta de uma queda). */
   function aplicarVoz() {
     const md = midia();
     if (!md) return;
     md.definirAudio(viva(VZ.track));
     md.definirVoz({ on: VZ.on, mudo: VZ.mudo || !VZ.track, ouvinte: VZ.on && !VZ.track });
-  }
-  function aplicarTela() {
-    const md = midia();
-    if (md) md.definirTela(S.papel === 'mestre' ? viva(TL.track) : null);
   }
   /* A voz de cada pessoa toca num <audio> fora da tela do app: redesenhar a mesa não corta o som. */
   function caixaSons() {
@@ -755,18 +1015,10 @@ window.APP = window.APP || {};
     if (!mudou || !naRota()) return;
     document.querySelectorAll('[data-voz]').forEach(el => el.classList.toggle('falando', l.has(el.dataset.voz)));
   }
-  /* Mudou a voz ou a tela de alguém (entrou na voz, ligou o microfone, a ligação direta abriu...). */
+  /* Mudou a voz de alguém (entrou na voz, ligou o microfone, a ligação direta abriu...). */
   function midiaMudou() {
     sincronizarSons();
-    const r = telaDoMestre(), assin = r ? r.ligacao + ',' + !!r.video : '';
-    if (assin !== ultimaMidia) { ultimaMidia = assin; pedir('tela'); }
     pedir('ligacao', 'pessoas');
-  }
-  /* Jogador: a tela que o mestre está compartilhando (a ligação com o mestre), ou null. */
-  function telaDoMestre() {
-    const md = midia(), gm = S.papel === 'jogador' ? mestre() : null;
-    const r = md && gm ? md.remoto(gm.peer) : null;
-    return r && r.tela ? r : null;
   }
   /* A voz de uma pessoa da lista: null (fora da voz) ou { mudo, ouvinte, ligacao }. */
   function vozDe(md, x) {
@@ -778,97 +1030,12 @@ window.APP = window.APP || {};
   const icoVoz = v => (v.ouvinte ? 'fone' : v.mudo ? 'mudo' : 'microfone');
   const rotuloVoz = v => (v.ouvinte ? 'Na voz, só ouvindo' : v.mudo ? 'Na voz, com o microfone desligado' : 'Na voz');
 
-  const podeTela = () => !!(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
-  async function compartilharTela() {
-    if (TL.pedindo || TL.track || S.papel !== 'mestre' || !midia()) return;
-    if (!podeTela()) { A.aviso('Este navegador não compartilha a tela. No computador, use o Chrome, o Edge ou o Firefox.', 'erro'); return; }
-    const minha = S;
-    TL.pedindo = true;
-    pedir('controles');
-    let stream = null;
-    try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); }
-    catch (e) { if (!(e && e.name === 'NotAllowedError')) A.aviso('Não consegui compartilhar a tela. Tente de novo.', 'erro'); }   /* NotAllowedError: desistiu */
-    TL.pedindo = false;
-    const track = stream ? stream.getVideoTracks()[0] : null;
-    if (S !== minha || S.fase !== 'dentro' || !track) {
-      if (stream) stream.getTracks().forEach(t => t.stop());
-      if (S === minha) pedir('controles');
-      return;
-    }
-    try { track.contentHint = 'detail'; } catch (e) { /* navegador sem dica de conteúdo */ }
-    TL.track = track;
-    track.addEventListener('ended', () => { if (TL.track === track) pararTela(); });   /* o "Parar" do próprio navegador */
-    aplicarTela();
-    pedir('controles', 'tela');
-    A.aviso('Sua tela está aparecendo para os jogadores.');
-  }
-  function pararTela() {
-    const t = TL.track;
-    TL.track = null;
-    if (t) { try { t.stop(); } catch (e) { /* já parou */ } }
-    aplicarTela();
-    pedir('controles', 'tela');
-  }
-  /* Saiu da mesa: desliga o microfone, a tela e as vozes dos outros. */
+  /* Saiu da mesa: desliga o microfone e as vozes dos outros. */
   function pararMidia() {
     soltarMic();
     VZ = novaVoz();
-    const t = TL.track;
-    TL.track = null;
-    TL.pedindo = false;
-    if (t) { try { t.stop(); } catch (e) { /* já parou */ } }
     ritmoFala();
     sincronizarSons();
-    videoRemoto = { stream: null, el: null };
-    minhaPrevia = { track: null, el: null };
-    ultimaMidia = '';
-  }
-  /* Os <video> ficam guardados entre redesenhos: nada de piscar nem de recomeçar. */
-  let videoRemoto = { stream: null, el: null }, minhaPrevia = { track: null, el: null };
-  function novoVideo(stream, rotulo) {
-    const v = document.createElement('video');
-    v.muted = true;
-    v.autoplay = true;
-    v.playsInline = true;
-    v.setAttribute('playsinline', '');
-    v.setAttribute('aria-label', rotulo);
-    v.srcObject = stream;
-    return v;
-  }
-  function tocarNaTela(v) {
-    setTimeout(() => { if (v.isConnected && v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } }, 0);
-  }
-  function telaCheia(v) {
-    try {
-      if (v.requestFullscreen) v.requestFullscreen().catch(() => {});
-      else if (v.webkitRequestFullscreen) v.webkitRequestFullscreen();
-      else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
-    } catch (e) { /* sem tela cheia neste navegador */ }
-  }
-  const emTelaCheia = el => { const f = document.fullscreenElement || document.webkitFullscreenElement; return !!(f && el && el.contains(f)); };
-  let telaAdiada = false;                     /* redesenhar tiraria o vídeo da tela cheia: espera sair dela */
-  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
-    if (telaAdiada && !(document.fullscreenElement || document.webkitFullscreenElement)) { telaAdiada = false; pedir('tela'); }
-  }));
-  function videoDoMestre(r) {
-    if (r.ligacao !== 'direta' || !r.video) {
-      return h('p.vivo-video-espera', { role: 'status' }, A.icone('tela'), h('span', null, r.ligacao === 'indireta' ?
-        'O mestre está compartilhando a tela, mas a ligação direta com o mestre não abriu (alguma rede no caminho bloqueia). O resto da mesa continua funcionando.' :
-        'Conectando à tela que o mestre está compartilhando…'));
-    }
-    if (videoRemoto.stream !== r.video) videoRemoto = { stream: r.video, el: novoVideo(r.video, 'Tela compartilhada pelo mestre') };
-    const v = videoRemoto.el;
-    tocarNaTela(v);
-    return h('figure.vivo-video', null, v,
-      h('figcaption', null, h('span', null, 'Tela compartilhada pelo mestre'),
-        h('button.btn.sec.pequeno', { type: 'button', 'data-fk': 'vt-cheia', onclick: () => telaCheia(v) }, A.icone('telaCheia'), 'Tela cheia')));
-  }
-  function previaTela() {
-    if (minhaPrevia.track !== TL.track) minhaPrevia = { track: TL.track, el: novoVideo(new MediaStream([TL.track]), 'Prévia da tela que você compartilha') };
-    tocarNaTela(minhaPrevia.el);
-    return h('figure.vivo-video.minha', null, minhaPrevia.el,
-      h('figcaption', null, h('span', null, 'Você está compartilhando esta tela com os jogadores.'),
-        h('button.btn.sec.pequeno', { type: 'button', 'data-fk': 'vt-parar-p', onclick: pararTela }, A.icone('oculto'), 'Parar')));
   }
 
   /* ---------- dados ---------- */
@@ -966,7 +1133,6 @@ window.APP = window.APP || {};
     if (!montada || quais.includes('tudo')) { A.render(); return; }
     quais.forEach(n => {
       if (!R[n] || !PARTES[n]) return;
-      if (n === 'tela' && emTelaCheia(R.tela)) { telaAdiada = true; return; }
       A.trocar(R[n], PARTES[n]());
     });
   }
@@ -976,12 +1142,12 @@ window.APP = window.APP || {};
   };
   function telaMesa(raiz) {
     const sec = cls => h('section.cartao.' + cls);
-    R = { raiz, fase: S.fase, papel: S.papel, topo: h('header.vivo-topo'), avisos: h('div.vivo-avisos'),
+    R = { raiz, fase: S.fase, papel: S.papel, topo: h('header.vivo-topo'), avisos: h('div.vivo-avisos'), mapa: sec('vivo-mapa'),
       tela: sec('vivo-tela'), controles: S.papel === 'mestre' ? sec('vivo-controles') : null, dados: sec('vivo-dados'),
       ligacao: sec('vivo-ligacao'), pessoas: sec('vivo-pessoas'), log: sec('vivo-log'),
       resultado: (R && R.resultado) || h('div.vivo-resultado', { 'aria-live': 'polite' }) };
     Object.keys(PARTES).forEach(n => { if (R[n]) R[n].replaceChildren(...[PARTES[n]()].flat(Infinity).filter(Boolean)); });
-    A.trocar(raiz, h('div.vivo', null, R.topo, R.avisos, h('div.vivo-grade', null,
+    A.trocar(raiz, h('div.vivo', null, R.topo, R.avisos, R.mapa, h('div.vivo-grade', null,
       h('div.vivo-col', null, R.tela, R.controles, R.dados),
       h('div.vivo-col', null, R.ligacao, R.pessoas, R.log))));
   }
@@ -1048,23 +1214,80 @@ window.APP = window.APP || {};
   function parteTela() {
     const gm = S.papel === 'jogador' ? mestre() : null;
     const t = S.papel === 'mestre' ? telaLocal() : gm ? gm.p.tela : null;
-    const remota = telaDoMestre(), minha = S.papel === 'mestre' && !!viva(TL.track), comTela = !!midia();
-    const vazio = (!t || (!t.ini && !t.txt && !t.img)) && !remota && !minha;
+    const vazio = !t || (!t.ini && !t.txt && !t.img);
+    const comMapa = !!(t && t.mapa);
     return [h('h2', null, A.icone('tela'), 'Tela do mestre'),
       S.papel === 'mestre' && !vazio ? h('p.dica', null, 'É isto que os jogadores estão vendo agora.') : null,
-      vazio ? h('p.vazio', null, S.papel === 'mestre' ? 'Nada na tela ainda. Em "O que mostrar", ' + (comTela ? 'compartilhe a sua tela ou ' : '') + 'ponha a ordem de iniciativa, um texto ou uma imagem.' :
+      vazio && comMapa ? h('p.vazio', null, S.papel === 'mestre' ? 'Os jogadores estão vendo o mapa (acima). Texto, imagem e a ordem de iniciativa também aparecem aqui quando você mostrar.' :
+        'O mestre está mostrando o mapa (acima). Textos, imagens e a ordem de iniciativa aparecem aqui.') :
+      vazio ? h('p.vazio', null, S.papel === 'mestre' ? 'Nada na tela ainda. Em "O que mostrar", ponha o mapa, a ordem de iniciativa, um texto ou uma imagem.' :
         S.encerradaVista ? 'A mesa foi encerrada. O histórico de rolagens continua aqui até você sair.' :
-        gm ? 'O mestre ainda não mostrou nada. ' + (comTela ? 'A tela compartilhada, a ordem de iniciativa, textos e imagens' : 'Ordem de iniciativa, textos e imagens') + ' aparecem aqui.' :
+        gm ? 'O mestre ainda não mostrou nada. Mapa, ordem de iniciativa, textos e imagens aparecem aqui.' :
         'Ninguém está mestrando agora. Quando o mestre entrar, a tela volta a aparecer aqui.') : null,
-      minha ? previaTela() : null,
-      remota ? videoDoMestre(remota) : null,
       t && t.img ? figura(t.img) : null,
       t && t.txt ? h('div.vivo-txt', null, t.txt.t ? h('h3', null, t.txt.t) : null, t.txt.c.trim() ? h('p.vivo-txt-corpo', null, t.txt.c) : null) : null,
       t && t.ini ? listaIni(t.ini) : null];
   }
+  /* O mapa de batalha (em cima, largo): o mestre move as fichas e mexe na névoa; o jogador move a dele. */
+  function parteMapa() {
+    const gm = S.papel === 'mestre';
+    const ativo = gm ? !!S.tela.mapa : !!S.mapaPara;
+    R.mapa.hidden = !ativo;
+    R.raiz.classList.toggle('tela-larga', ativo);
+    R.raiz.classList.toggle('vivo-com-mapa', ativo);
+    if (!ativo) { fecharVista(); return null; }
+    const m = mapaNaTela();
+    if (!m) {
+      return [h('h2', null, A.icone('mapa'), 'Mapa'),
+        h('p.vazio', { role: 'status' }, gm ? (A.mapas.estado() === 'conectando' ? 'Carregando o mapa…' : 'O mapa não está mais na campanha.') :
+          C.db ? 'Carregando o mapa do mestre…' : 'Esta página não consegue receber o mapa.')];
+    }
+    const mv = vistaDoMapa();
+    if (mv.mapaId !== m.id) {
+      if (mv.mapaId) { mv.vista.selecionar(null); requestAnimationFrame(() => mv.vista.enquadrar()); }
+      mv.mapaId = m.id;
+    }
+    mv.dica = h('p.dica.vivo-mapa-dica', { 'aria-live': 'polite' }, dicaMapa());
+    if (gm) pintarLadoMapa();
+    const travar = gm ? h('label.alternar', null, h('input', { type: 'checkbox', checked: m.livre, 'data-fk': 'vm-livre',
+      onchange: ev => { const mm = mapaVivo(); if (!mm) return; mm.livre = ev.target.checked; A.mapas.salvar(mm, true); if (MV && MV.dica) MV.dica.textContent = dicaMapa(); } }),
+      'Jogadores movem a própria ficha') : null;
+    return [
+      h('div.vivo-mapa-topo', null,
+        h('h2', null, A.icone('mapa'), m.nome || 'Mapa', h('span.muted.vivo-mapa-tam', null, m.cols + ' × ' + m.lins + ' quadrados')),
+        gm ? h('div.linha-botoes', null, travar,
+          h('a.btn.sec.pequeno', { href: '#mapa-' + m.id }, A.icone('pincel'), 'Editar o mapa'),
+          h('button.btn.sec.pequeno', { type: 'button', 'data-fk': 'vm-tirar', onclick: () => tirarMapa() }, A.icone('oculto'), 'Tirar da tela')) : null),
+      mv.dica,
+      h('div.vivo-mapa-corpo' + (gm ? '' : '.so-vista'), null, mv.vista.el, mv.lado)];
+  }
+  /* "O que mostrar" > Mapa: escolher um mapa da campanha e pôr na tela de todos */
+  function controleMapa(pode) {
+    const lista = mapasDaMesa();
+    const linkMapas = txt => h('a', { href: '#mesa-' + S.mesaId, onclick: () => { A.ui.mesa = { id: S.mesaId, aba: 'mapas', qtd: {} }; } }, txt);
+    if (!lista.length) {
+      return h('div.vivo-ctl', null, h('h3', null, 'Mapa'),
+        h('p.dica', null, 'A campanha ainda não tem mapas de batalha. ', linkMapas('Criar um mapa no Painel do Mestre'),
+          ' (aba Mapas): terreno, paredes, objetos e as fichas dos personagens, NPCs e monstros.'));
+    }
+    if (!lista.some(x => x.id === U.mapa)) U.mapa = S.tela.mapa && lista.some(x => x.id === S.tela.mapa.id) ? S.tela.mapa.id : lista[0].id;
+    const naTela = S.tela.mapa && S.tela.mapa.id === U.mapa;
+    return h('div.vivo-ctl', null,
+      h('h3', null, 'Mapa'),
+      pode ? [
+        h('label.campo-rot', null, 'Mapa da campanha', h('select.campo', { 'data-fk': 'vt-mapa', onchange: ev => { U.mapa = ev.target.value; pedir('controles'); } },
+          lista.map(x => h('option', { value: x.id, selected: x.id === U.mapa }, (x.nome || 'Mapa sem nome') + (S.tela.mapa && S.tela.mapa.id === x.id ? ' (na tela)' : ''))))),
+        h('div.linha-botoes', null,
+          h('button.btn.prim', { type: 'button', 'data-fk': 'vt-mapa-mostrar', disabled: naTela, onclick: () => mostrarMapa(U.mapa) },
+            A.icone('mapa'), naTela ? 'Na tela' : S.tela.mapa ? 'Trocar de mapa' : 'Mostrar mapa'),
+          S.tela.mapa ? h('button.btn.sec', { type: 'button', 'data-fk': 'vt-mapa-tirar', onclick: () => tirarMapa() }, A.icone('oculto'), 'Tirar da tela') : null),
+        h('p.dica', null, 'Os jogadores veem o mapa sem o que é só do mestre (fichas escondidas, objetos marcados e o que está embaixo da névoa). ', linkMapas('Mapas da campanha'), '.')] :
+        h('p.dica', null, C.db ? 'Para mostrar mapas, sua conta precisa poder salvar dados neste app (acesso de Colaborador ou mais, dado por quem compartilhou).' :
+          'Esta página não consegue mandar mapas agora.'));
+  }
   function telaLocal() {
     const m = A.mesas.obter(S.mesaId);
-    return { ini: S.tela.ini && m ? V.limparTela({ ini: V.telaIniciativa(m) }).ini : null, txt: S.tela.txt, img: S.tela.img };
+    return { ini: S.tela.ini && m ? V.limparTela({ ini: V.telaIniciativa(m) }).ini : null, txt: S.tela.txt, img: S.tela.img, mapa: S.tela.mapa };
   }
   let imgGuardada = { url: '', el: null };     /* a mesma <img> entre redesenhos: nada de piscar */
   function figura(img) {
@@ -1097,14 +1320,7 @@ window.APP = window.APP || {};
     const m = A.mesas.obter(S.mesaId), n = m ? m.combate.lista.length : 0;
     const pode = C.pode !== false && !!C.db;
     return [h('h2', null, A.icone('olho'), 'O que mostrar'),
-      midia() ? h('div.vivo-ctl', null,
-        h('h3', null, 'Compartilhar a tela'),
-        podeTela() ? [
-          h('div.linha-botoes', null, TL.track ?
-            h('button.btn.perigo', { type: 'button', 'data-fk': 'vt-compartilhar', onclick: pararTela }, A.icone('oculto'), 'Parar de compartilhar') :
-            h('button.btn.prim', { type: 'button', 'data-fk': 'vt-compartilhar', disabled: TL.pedindo, onclick: compartilharTela }, A.icone('tela'), TL.pedindo ? 'Escolhendo o que mostrar…' : 'Compartilhar a tela')),
-          h('p.dica', null, 'Escolha uma janela, uma aba ou a tela inteira: os jogadores veem na Tela do mestre (sem o som). Bom para mapas e cenas.')] :
-          h('p.dica', null, 'Este navegador não compartilha a tela (os de celular não deixam). No computador, use o Chrome, o Edge ou o Firefox.')) : null,
+      controleMapa(pode),
       h('div.vivo-ctl', null,
         h('h3', null, 'Ordem de iniciativa'),
         h('label.alternar', null, h('input', { type: 'checkbox', checked: S.tela.ini, 'data-fk': 'vt-ini',
@@ -1151,13 +1367,13 @@ window.APP = window.APP || {};
     if (md) return [h('h2', null, A.icone('microfone'), 'Voz'), blocoVoz(md), chamadaPorFora()];
     if (S.papel === 'mestre') {
       return [h('h2', null, A.icone('telefone'), 'Ligação'),
-        h('p.dica', null, 'A voz e o vídeo ficam numa chamada por fora (Discord, Google Meet, Zoom…): a página do Claude não liga microfone nem câmera. Cole o link aqui e os jogadores ganham um botão para entrar. Para mostrar a tela do seu computador, compartilhe a tela nessa chamada.'),
+        h('p.dica', null, 'A voz fica numa chamada por fora (Discord, Google Meet, Zoom…): a página do Claude não liga microfone nem câmera. Cole o link aqui e os jogadores ganham um botão para entrar.'),
         camposLink()];
     }
     const gm = mestre(), lig = gm && gm.p.ligacao;
     return [h('h2', null, A.icone('telefone'), 'Ligação'),
       lig ? [h('a.btn.prim.grande.vivo-ligar', { href: lig, target: '_blank', rel: 'noopener noreferrer' }, A.icone('telefone'), 'Entrar na ligação'),
-        h('p.dica', null, 'Abre ' + (V.hostDe(lig) || 'a chamada') + ' fora da Forja. É lá que ficam a voz e a tela compartilhada do mestre.')] :
+        h('p.dica', null, 'Abre ' + (V.hostDe(lig) || 'a chamada') + ' fora da Forja. É lá que fica a voz da mesa.')] :
         h('p.dica', null, gm ? 'O mestre ainda não pôs o link da chamada. Combinem por onde vão conversar (Discord, Meet…).' : 'Quando o mestre entrar, o link da chamada aparece aqui.')];
   }
   /* Mestre: o link de uma chamada por fora (no Claude, é a ligação; fora dele, o plano B da voz). */
@@ -1344,7 +1560,7 @@ window.APP = window.APP || {};
       h('div.vivo-cabeca', null, A.icone('aovivo'), h('div', null,
         h('h1', null, 'Mesa ao vivo'),
         h('p.lead', null, 'Joguem juntos, cada um no seu aparelho: quem cria a mesa é o mestre, e quem entra usa o código da mesa e o código da ficha. As rolagens aparecem na tela de todo mundo, e o mestre vê a ficha de quem entrou.'))),
-      m === 'rede' ? h('p.vivo-aviso.info', null, A.icone('info'), h('span', null, 'Fora do Claude, a mesa liga os navegadores direto, com voz e compartilhamento de tela. Todo mundo da mesa precisa abrir a Forja fora do Claude também (pelo site ou pelo arquivo no computador): quem estiver dentro do Claude não encontra esta mesa.')) :
+      m === 'rede' ? h('p.vivo-aviso.info', null, A.icone('info'), h('span', null, 'Fora do Claude, a mesa liga os navegadores direto, com voz. Todo mundo da mesa precisa abrir a Forja fora do Claude também (pelo site ou pelo arquivo no computador): quem estiver dentro do Claude não encontra esta mesa.')) :
         !m ? h('p.vivo-aviso.alerta', null, A.icone('alerta'), h('span', null, ERROS[motivoRede() === 'inseguro' ? 'inseguro' : 'fora'])) : null,
       erroLobby ? h('p.codigo-erro', { role: 'alert' }, A.icone('alerta'), h('span', null, erroLobby)) : null,
       ult ? h('div.vivo-voltar', null, A.icone('relogio'),
@@ -1359,22 +1575,24 @@ window.APP = window.APP || {};
   /* "Como funciona": dentro do Claude a sala é do Claude; fora dele, os navegadores se ligam direto. */
   function ajuda(m) {
     const b = (t, p) => [h('h4', null, t), h('p', null, p)];
+    const mostra = b('O que o mestre mostra', 'A ordem de iniciativa, textos, imagens e o mapa de batalha da campanha (feito no Painel do Mestre, aba Mapas). No mapa, cada jogador arrasta a própria ficha quando o mestre deixa, e todo mundo usa a régua (cada quadrado vale 1,5 m) e o sinal, que mostra um ponto para a mesa toda.');
     const fichas = b('Fichas', 'Na sua ficha, o botão "Código da ficha" gera um código que começa com FORJA1. Cole esse código ao entrar. O mestre recebe a ficha completa para ler, e os números (CA, PV, Iniciativa) entram na campanha do Painel do Mestre. Se você mudar a ficha durante o jogo, a mesa recebe a versão nova.');
     if (m === 'claude') {
       return h('div.explica', null,
         b('Quem pode entrar', 'Todo mundo precisa abrir este app pelo Claude, com a conta conectada. Quem é dono do app convida os amigos pelo e-mail no menu de compartilhar do Claude. Quem abre por um link público não consegue entrar na sala.'),
-        b('Voz e tela', 'A página do Claude não liga microfone, câmera nem compartilhamento de tela. Façam a chamada no Discord, Google Meet ou Zoom: o mestre cola o link na mesa e todo mundo ganha um botão para entrar. Na própria mesa, o mestre mostra a ordem de iniciativa, textos e imagens para todos. Com a Forja aberta direto no navegador (fora do Claude, pelo site no GitHub Pages ou pelo arquivo no computador), a mesa tem voz e compartilhamento de tela próprios; aí todo mundo abre fora do Claude.'),
+        b('Voz', 'A página do Claude não liga microfone nem câmera. Façam a chamada no Discord, Google Meet ou Zoom: o mestre cola o link na mesa e todo mundo ganha um botão para entrar. Com a Forja aberta direto no navegador (fora do Claude, pelo site no GitHub Pages ou pelo arquivo no computador), a mesa tem voz própria; aí todo mundo abre fora do Claude.'),
+        mostra,
         fichas,
         b('O que fica guardado', 'A sala ao vivo não guarda nada: quando todo mundo sai, ela some. O que fica é a campanha no Painel do Mestre (com os jogadores que entraram) e as fichas de cada um.'));
     }
     return h('div.explica', null,
       b('Quem pode entrar', 'Quem tiver o código da mesa e abrir a Forja fora do Claude, pelo site ou pelo arquivo index.html no computador. Não precisa de conta. Passe o código só para quem vai jogar.'),
       b('Voz', 'Clique em "Entrar na voz" e permita o microfone quando o navegador pedir. Use fone de ouvido para não dar eco. Quem não quiser falar entra em "Só ouvir". Na lista da voz, cada pessoa tem o próprio volume.'),
-      b('Tela do mestre', 'O mestre pode compartilhar a tela do computador (uma janela, uma aba ou a tela inteira) e também mostrar a ordem de iniciativa, textos e imagens. No celular dá para assistir, mas os navegadores de celular não compartilham a tela.'),
-      b('Se a voz não chegar', 'A voz e a tela compartilhada vão direto de um aparelho para o outro. Algumas redes (de empresa, de escola e alguns 4G) bloqueiam essa ligação direta: aí as rolagens, as fichas, os textos e as imagens continuam chegando, mas a voz e a tela compartilhada não. Para esses casos, o mestre pode pôr na mesa o link de uma chamada por fora (Discord, Meet, Zoom).'),
+      mostra,
+      b('Se a voz não chegar', 'A voz vai direto de um aparelho para o outro. Algumas redes (de empresa, de escola e alguns 4G) bloqueiam essa ligação direta: aí as rolagens, as fichas, os textos, as imagens e o mapa continuam chegando, mas a voz não. Para esses casos, o mestre pode pôr na mesa o link de uma chamada por fora (Discord, Meet, Zoom).'),
       fichas,
       b('Privacidade', 'Para os aparelhos se acharem, a mesa troca recados por servidores públicos e gratuitos de mensagens (EMQX, HiveMQ, Mosquitto e shiftr.io). Os recados vão criptografados com uma chave que sai do código da mesa: sem o código, ninguém lê o que passa por lá. Na ligação direta, cada aparelho fica sabendo o endereço de internet (IP) dos outros, como em qualquer chamada direta.'),
-      b('O que fica guardado', 'Nada fica nos servidores: quando todo mundo sai, a mesa some. A imagem que o mestre mostra fica só no navegador do mestre. O que fica é a campanha no Painel do Mestre (com os jogadores que entraram) e as fichas de cada um.'));
+      b('O que fica guardado', 'Nada fica nos servidores: quando todo mundo sai, a mesa some. A imagem e o mapa que o mestre mostra ficam só no navegador do mestre. O que fica é a campanha no Painel do Mestre (com os jogadores que entraram) e as fichas de cada um.'));
   }
   function cartaoCriar(ocupado) {
     const c = U.criar;
@@ -1505,7 +1723,7 @@ window.APP = window.APP || {};
       h('a.btn.prim.pequeno', { href: ROTA }, A.icone('aovivo'), 'Voltar à mesa')));
   }
 
-  const PARTES = { topo: parteTopo, avisos: parteAvisos, tela: parteTela, controles: parteControles, dados: parteDados, ligacao: parteLigacao, pessoas: partePessoas, log: parteLog };
+  const PARTES = { topo: parteTopo, avisos: parteAvisos, mapa: parteMapa, tela: parteTela, controles: parteControles, dados: parteDados, ligacao: parteLigacao, pessoas: partePessoas, log: parteLog };
 
   /* ---------- ligações com o resto do app ---------- */
   A.armazem.aoSalvar(p => { if (S.papel === 'jogador' && S.fase !== 'fora' && p.id === S.fichaId) agendarFicha(); });
@@ -1514,16 +1732,34 @@ window.APP = window.APP || {};
     if (naRota() && S.fase === 'fora' && !dialogoAberto()) pedir();
   });
   const mesaDoMestre = m => S.papel === 'mestre' && S.fase !== 'fora' && (!m || m.id === S.mesaId);
-  A.mesas.aoSalvar(m => { if (mesaDoMestre(m)) { publicar(); pedir('tela', 'controles', 'pessoas', 'topo'); } });
+  /* a campanha mudou (nome, PV, a vez no combate): o mapa da mesa acompanha */
+  const mapaAcompanha = () => { if (!S.tela.mapa) return; agendarMapa(); if (MV) { MV.vista.desenhar(); pintarLadoMapa(true); } };
+  A.mesas.aoSalvar(m => { if (mesaDoMestre(m)) { publicar(); mapaAcompanha(); pedir('tela', 'controles', 'pessoas', 'topo'); } });
   A.mesas.ouvir(() => {
-    if (mesaDoMestre(null)) { publicar(); pedir('tela', 'controles', 'pessoas', 'topo'); }
+    if (mesaDoMestre(null)) { publicar(); mapaAcompanha(); pedir('tela', 'controles', 'pessoas', 'topo'); }
     if (naRota() && S.fase === 'fora' && !dialogoAberto()) pedir();
+  });
+
+  /* o mapa mudou aqui (editor, mesa) ou em outro aparelho */
+  const mapaDoMestreAqui = () => S.papel === 'mestre' && S.fase === 'dentro';
+  A.mapas.aoSalvar(mp => {
+    if (!mapaDoMestreAqui() || mp.mesaId !== S.mesaId) return;
+    if (S.tela.mapa && mp.id === S.tela.mapa.id) { agendarMapa(); if (MV) MV.vista.desenhar(); return; }
+    pedir('controles');                        /* um mapa novo (ou renomeado) na campanha: a lista de "O que mostrar" acompanha */
+  });
+  A.mapas.ouvir(() => {
+    if (!mapaDoMestreAqui()) return;
+    if (S.tela.mapa) { agendarMapa(); if (MV) { MV.vista.desenhar(); pintarLadoMapa(true); } }
+    pedir('controles', 'mapa');
   });
 
   A.vivo = {
     barra,
     estado: () => S,
+    /* o editor de mapas pergunta: o mestre está numa mesa ao vivo com esta campanha? qual mapa está na tela? */
+    mapaDoMestre: mesaId => (mapaDoMestreAqui() && (!mesaId || mesaId === S.mesaId) ? { mapaId: S.tela.mapa ? S.tela.mapa.id : '' } : null),
+    mostrarMapa: id => mostrarMapa(id),
     /* para testes no navegador (sala de mentira em testes/sala-falsa.js; voz e tela fora do Claude) */
-    _teste: { C, U, mestre, presenca, voz: () => VZ, tela: () => TL, sons, midia }
+    _teste: { C, U, mestre, presenca, voz: () => VZ, sons, midia, mapa: () => MV }
   };
 })(window.APP, window.DND);

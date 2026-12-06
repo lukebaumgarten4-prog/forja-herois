@@ -2,11 +2,11 @@
    Para se acharem, eles trocam recados por servidores públicos e gratuitos de mensagens (MQTT por WebSocket),
    vários ao mesmo tempo: se um cair, os outros levam o recado. Os recados vão criptografados (AES-GCM) com
    uma chave tirada do código da mesa, e o nome do canal também sai do código: quem não sabe o código não lê
-   nada. Depois que dois navegadores se ligam, tudo passa direto entre eles (dados, voz e tela, com a
-   criptografia do próprio WebRTC). Se a rede de alguém não deixar a ligação direta, os dados da mesa seguem
-   pelos servidores de mensagens; só a voz e a tela precisam da ligação direta.
+   nada. Depois que dois navegadores se ligam, tudo passa direto entre eles (dados e voz, com a
+   criptografia do próprio WebRTC). Se a rede de alguém não deixar a ligação direta, os dados da mesa (e o
+   mapa) seguem pelos servidores de mensagens; só a voz precisa da ligação direta.
    Para a tela da mesa (js/aovivo.js) funcionar igual dentro e fora do Claude, este arquivo imita as partes da
-   API do Claude que ela usa (room, user e db) e acrescenta a voz e a tela (sala.midia).
+   API do Claude que ela usa (room, user e db) e acrescenta a voz (sala.midia).
    Testes: testes/rede.test.js (partes puras) e testes/mqtt-local.js (servidor de mensagens para testar sem os
    servidores públicos: veja o README). */
 window.APP = window.APP || {};
@@ -35,7 +35,11 @@ window.APP = window.APP || {};
   const PEDACO_SINAL = 12000;      /* recados maiores que isto vão em pedaços */
   const PEDACO_DIRETO = 15000;
   const MAX_PARES = 12;
-  const PEER = /^p[a-z0-9]{6,24}$/, UID = /^[a-z0-9]{8,32}$/, DOC = /^mesas-ao-vivo\/([a-z0-9]{8,32})$/;
+  const PEER = /^p[a-z0-9]{6,24}$/, UID = /^[a-z0-9]{8,32}$/;
+  /* Documentos que cada pessoa publica na mesa: a imagem do mestre, o mapa e o estado do mapa (fichas e névoa).
+     Só o da imagem fica guardado no navegador (o mapa sai do Painel do Mestre). */
+  const NOMES_DOC = Object.freeze(['mesas-ao-vivo', 'mapas-ao-vivo', 'mapas-estado']);
+  const DOC = /^(mesas-ao-vivo|mapas-ao-vivo|mapas-estado)\/([a-z0-9]{8,32})$/;
   const NOME_OK = /^[a-z0-9][a-z0-9_.-]{0,47}$/;
   const GUARDA_UID = 'forja.vivo.uid', GUARDA_DOC = 'forja.vivo.doc';
 
@@ -289,60 +293,63 @@ window.APP = window.APP || {};
     return u;
   }
 
-  /* ---------- documentos (só a imagem que o mestre mostra: mesas-ao-vivo/<id>) ---------- */
+  /* ---------- documentos: <nome>/<id da pessoa>, um de cada nome por pessoa (veja NOMES_DOC) ---------- */
   const SALAS = new Set();
-  const DOCS = { meu: null, lido: false, outros: new Map(), ouvintes: new Map() };
-  function meuDoc() {
+  const DOCS = { meus: Object.create(null), lido: false, outros: new Map(), ouvintes: new Map() };
+  function meuDoc(nome) {
     if (!DOCS.lido) {
       DOCS.lido = true;
       try {
         const o = JSON.parse(ls.get(GUARDA_DOC) || 'null');
-        if (o && typeof o.k === 'string' && o.d && typeof o.d === 'object' && !Array.isArray(o.d)) DOCS.meu = o;
-      } catch (e) { DOCS.meu = null; }
+        if (o && typeof o.k === 'string' && o.d && typeof o.d === 'object' && !Array.isArray(o.d)) DOCS.meus['mesas-ao-vivo'] = o;
+      } catch (e) { /* guardado estragado */ }
     }
-    return DOCS.meu;
+    return DOCS.meus[nome] || null;
   }
-  const docDe = uid => (uid === meuUid() ? meuDoc() : DOCS.outros.get(uid) || null);
-  function avisarDoc(uid) {
-    const s = DOCS.ouvintes.get(uid);
+  const docDe = (nome, uid) => (uid === meuUid() ? meuDoc(nome) : (DOCS.outros.get(uid) || {})[nome] || null);
+  /* a versão de todos os documentos de uma pessoa, numa linha só (vai no "oi") */
+  const versaoDocs = de => NOMES_DOC.map(n => { const d = de(n); return d ? d.k : ''; }).join('.');
+  function avisarDoc(nome, uid) {
+    const s = DOCS.ouvintes.get(nome + '/' + uid);
     if (s) s.forEach(f => setTimeout(f, 0));
   }
   const fotoDoc = (uid, o) => Object.freeze({ id: uid, exists: !!o, data: () => (o ? clonar(o.d) : undefined) });
-  function guardarMeuDoc(o) {
-    DOCS.meu = o;
-    DOCS.lido = true;
-    if (o) ls.set(GUARDA_DOC, JSON.stringify(o)); else ls.del(GUARDA_DOC);
-    SALAS.forEach(s => s.docMudou());
-    avisarDoc(meuUid());
+  function guardarMeuDoc(nome, o) {
+    meuDoc(nome);
+    if (o) DOCS.meus[nome] = o; else delete DOCS.meus[nome];
+    if (nome === 'mesas-ao-vivo') { if (o) ls.set(GUARDA_DOC, JSON.stringify(o)); else ls.del(GUARDA_DOC); }
+    SALAS.forEach(s => s.docMudou(nome));
+    avisarDoc(nome, meuUid());
   }
   function doc(caminho) {
     const m = typeof caminho === 'string' ? DOC.exec(caminho) : null;
     if (!m) throw { code: 'invalid_argument', message: 'caminho de documento inválido' };
-    const uid = m[1];
+    const nome = m[1], uid = m[2];
     const meu = () => uid === meuUid();
     const set = data => {
       if (!meu()) return Promise.reject({ code: 'permission_denied', message: 'só o dono muda este documento' });
       if (!data || typeof data !== 'object' || Array.isArray(data)) return Promise.reject({ code: 'invalid_argument', message: 'documento inválido' });
-      guardarMeuDoc({ k: rnd(10), d: clonar(data) });
+      guardarMeuDoc(nome, { k: rnd(10), d: clonar(data) });
       return Promise.resolve();
     };
     return Object.freeze({
       id: uid, path: caminho,
-      get: () => Promise.resolve(fotoDoc(uid, docDe(uid))),
+      get: () => Promise.resolve(fotoDoc(uid, docDe(nome, uid))),
       set,
-      update: data => { const a = docDe(uid); return set(Object.assign({}, a ? a.d : {}, data)); },
+      update: data => { const a = docDe(nome, uid); return set(Object.assign({}, a ? a.d : {}, data)); },
       delete() {
         if (!meu()) return Promise.reject({ code: 'permission_denied', message: 'só o dono apaga este documento' });
-        guardarMeuDoc(null);
+        guardarMeuDoc(nome, null);
         return Promise.resolve();
       },
       onSnapshot(next) {
         let vivo = true;
-        const f = () => { if (vivo) next(fotoDoc(uid, docDe(uid))); };
-        if (!DOCS.ouvintes.has(uid)) DOCS.ouvintes.set(uid, new Set());
-        DOCS.ouvintes.get(uid).add(f);
+        const chave = nome + '/' + uid;
+        const f = () => { if (vivo) next(fotoDoc(uid, docDe(nome, uid))); };
+        if (!DOCS.ouvintes.has(chave)) DOCS.ouvintes.set(chave, new Set());
+        DOCS.ouvintes.get(chave).add(f);
         setTimeout(f, 0);
-        return () => { vivo = false; const s = DOCS.ouvintes.get(uid); if (s) s.delete(f); };
+        return () => { vivo = false; const s = DOCS.ouvintes.get(chave); if (s) s.delete(f); };
       }
     });
   }
@@ -374,7 +381,7 @@ window.APP = window.APP || {};
     const pares = new Map();
     const vistas = memoria(4000), montar = juntador();
     const ouvPares = new Map(), ouvConexao = new Set(), ouvMidia = new Set();
-    const voz = { on: false, mudo: false, ouvinte: false }, local = { audio: null, video: null };
+    const voz = { on: false, mudo: false, ouvinte: false }, local = { audio: null };
     let pres = { v: 0, p: {}, upd: Date.now() };
     let saiu = false, tBatida = 0, tPronta = 0, ultimoAnuncio = 0, semRedeDesde = 0;
     let filaEnvio = Promise.resolve(), filaRecebe = Promise.resolve();
@@ -492,7 +499,6 @@ window.APP = window.APP || {};
         case 'quero': if (m.o === 'pres') enviar(par, presMsg()); else if (m.o === 'docs') enviarDoc(par); break;
         case 'doc': aoDoc(par, m); break;
         case 'voz': par.voz = { on: !!m.on, mudo: !!m.mudo, ouvinte: !!m.o }; aplicarMidia(par); avisarMidia(); break;
-        case 'tela': par.tela = !!m.on; avisarMidia(); break;
         default: break;
       }
     }
@@ -508,26 +514,25 @@ window.APP = window.APP || {};
       par = {
         peer, uid: typeof uid === 'string' && UID.test(uid) ? uid : '', presence: {}, v: 0, upd: 0, visto: Date.now(), desde: Date.now(),
         pc: null, dc: null, g: 0, fila: Promise.resolve(), iceEspera: [], candSaida: [], tCand: 0, tRetry: 0, falhas: 0,
-        estado: c.semDireta ? 'indireta' : 'conectando', pedidos: {}, docPendente: false, voz: { on: false, mudo: false, ouvinte: false }, tela: false, audio: null, video: null
+        estado: c.semDireta ? 'indireta' : 'conectando', pedidos: {}, docPendente: false, voz: { on: false, mudo: false, ouvinte: false }, audio: null
       };
       pares.set(peer, par);
       enviar(par, { tipo: 'oi', v: pres.v, dk: chaveDoc() });
       enviar(par, presMsg());
       if (voz.on) enviar(par, vozMsg());
-      if (local.video) enviar(par, { tipo: 'tela', on: 1 });
       if (!c.semDireta && eu.peer < peer) iniciarDireta(par);
       emitir();
       avisarMidia();
       return par;
     }
-    /* o "oi" diz a versão da presença e da imagem: se a minha cópia está velha, peço de novo
+    /* o "oi" diz a versão da presença e dos documentos: se a minha cópia está velha, peço de novo
        (no máximo um pedido a cada 2 batidas, e nunca mais que um a cada 4 s ou 20 s) */
     function aoOi(par, m) {
       if (direto(par)) return;
       const agora = Date.now();
       if (Number.isInteger(m.v) && m.v > par.v && agora - (par.pedidos.pres || 0) > Math.min(4000, c.batida * 2)) { par.pedidos.pres = agora; enviar(par, { tipo: 'quero', o: 'pres' }); }
       const dk = typeof m.dk === 'string' ? m.dk : '';
-      const tenho = par.uid && DOCS.outros.has(par.uid) ? DOCS.outros.get(par.uid).k : '';
+      const tenho = par.uid ? versaoDocs(n => (DOCS.outros.get(par.uid) || {})[n]) : '';
       if (dk !== tenho && par.uid && agora - (par.pedidos.docs || 0) > Math.min(20000, c.batida * 5)) { par.pedidos.docs = agora; enviar(par, { tipo: 'quero', o: 'docs' }); }
     }
     function remover(par) {
@@ -575,26 +580,31 @@ window.APP = window.APP || {};
       }, 0);
     }
 
-    /* ----- documentos (a imagem do mestre) ----- */
-    const chaveDoc = () => { const d = meuDoc(); return d ? d.k : ''; };
-    function enviarDoc(par) {
-      const d = meuDoc();
-      const msg = { tipo: 'doc', k: d ? d.k : '', d: d ? d.d : null };
-      par.docPendente = false;
-      if (direto(par)) { if (!enviarDireto(par, msg)) enviarSinal(par.peer, msg); }
-      else if (par.estado === 'indireta') enviarSinal(par.peer, msg);
-      else par.docPendente = true;                         /* espera a ligação direta (ou desistir dela) */
+    /* ----- documentos (a imagem do mestre, o mapa e o estado do mapa) ----- */
+    const chaveDoc = () => versaoDocs(meuDoc);
+    /* manda um documento (ou todos, sem nome); sem ligação direta ainda, espera por ela (ou desistir dela) */
+    function enviarDoc(par, nome) {
+      if (!direto(par) && par.estado !== 'indireta') { par.docPendente = true; return; }
+      if (!nome) par.docPendente = false;
+      (nome ? [nome] : NOMES_DOC).forEach(n => {
+        const d = meuDoc(n);
+        const msg = { tipo: 'doc', n, k: d ? d.k : '', d: d ? d.d : null };
+        if (!direto(par) || !enviarDireto(par, msg)) enviarSinal(par.peer, msg);
+      });
     }
     function aoDoc(par, m) {
-      if (!par.uid || typeof m.k !== 'string' || m.k.length > 40) return;
-      const atual = DOCS.outros.get(par.uid);
+      const nome = m.n === undefined ? 'mesas-ao-vivo' : m.n;
+      if (!par.uid || !NOMES_DOC.includes(nome) || typeof m.k !== 'string' || m.k.length > 40) return;
+      const dele = DOCS.outros.get(par.uid) || Object.create(null);
+      const atual = dele[nome];
       if (!m.k || m.d == null) {
-        if (atual) { DOCS.outros.delete(par.uid); avisarDoc(par.uid); }
+        if (atual) { delete dele[nome]; avisarDoc(nome, par.uid); }
         return;
       }
       if (typeof m.d !== 'object' || Array.isArray(m.d) || (atual && atual.k === m.k)) return;
-      DOCS.outros.set(par.uid, { k: m.k, d: m.d });
-      avisarDoc(par.uid);
+      dele[nome] = { k: m.k, d: m.d };
+      DOCS.outros.set(par.uid, dele);
+      avisarDoc(nome, par.uid);
     }
 
     /* ----- ligação direta (WebRTC) ----- */
@@ -619,7 +629,7 @@ window.APP = window.APP || {};
       pc.ontrack = ev => {
         if (par.pc !== pc) return;
         const t = ev.track, s = new MediaStream([t]);
-        if (t.kind === 'audio') par.audio = s; else if (t.kind === 'video') par.video = s;
+        if (t.kind === 'audio') par.audio = s;
         ['mute', 'unmute', 'ended'].forEach(e => t.addEventListener(e, avisarMidia));
         avisarMidia();
       };
@@ -635,7 +645,7 @@ window.APP = window.APP || {};
       par.g++;
       let pc;
       try { pc = criarPc(par); } catch (e) { console.warn('[rede] ligação direta indisponível', e); par.estado = 'indireta'; return; }
-      try { pc.addTransceiver('audio', { direction: 'sendrecv' }); pc.addTransceiver('video', { direction: 'sendrecv' }); } catch (e) { /* sem áudio ou vídeo neste navegador */ }
+      try { pc.addTransceiver('audio', { direction: 'sendrecv' }); } catch (e) { /* sem áudio neste navegador */ }
       aplicarMidia(par);
       par.fila = par.fila.then(async () => {
         if (par.pc !== pc) return;
@@ -658,7 +668,7 @@ window.APP = window.APP || {};
         if (par.pc !== pc) return;
         pc.getTransceivers().forEach(t => {
           const kd = t.receiver && t.receiver.track && t.receiver.track.kind;
-          if ((kd === 'audio' || kd === 'video') && t.direction !== 'stopped') t.direction = 'sendrecv';
+          if (kd === 'audio' && t.direction !== 'stopped') t.direction = 'sendrecv';
         });
         aplicarMidia(par);
         await drenarIce(par);
@@ -712,7 +722,6 @@ window.APP = window.APP || {};
       par.pc = null;
       par.dc = null;
       par.audio = null;
-      par.video = null;
       if (dc) { try { dc.close(); } catch (e) { /* já fechou */ } }
       if (pc) { try { pc.close(); } catch (e) { /* já fechou */ } }
     }
@@ -731,7 +740,6 @@ window.APP = window.APP || {};
       enviarDireto(par, presMsg());
       enviarDoc(par);
       enviarDireto(par, vozMsg());
-      enviarDireto(par, { tipo: 'tela', on: local.video ? 1 : 0 });
       aplicarMidia(par);
     }
     function atualizarEstado(par) {
@@ -758,33 +766,22 @@ window.APP = window.APP || {};
       }
     }
 
-    /* ----- voz e tela ----- */
+    /* ----- voz ----- */
     const vozMsg = () => ({ tipo: 'voz', on: voz.on ? 1 : 0, mudo: voz.mudo ? 1 : 0, o: voz.ouvinte ? 1 : 0 });   /* o: só ouvindo (sem microfone) */
-    /* manda o microfone só para quem também está na voz; a tela vai para todos */
+    /* manda o microfone só para quem também está na voz */
     function aplicarMidia(par) {
       const pc = par.pc;
       if (!pc) return;
-      let ta = null, tv = null;
+      let ta = null;
       try {
         pc.getTransceivers().forEach(t => {
           if (t.direction === 'stopped' || t.currentDirection === 'stopped') return;
           const kd = t.receiver && t.receiver.track && t.receiver.track.kind;
-          if (kd === 'audio' && !ta) ta = t; else if (kd === 'video' && !tv) tv = t;
+          if (kd === 'audio' && !ta) ta = t;
         });
       } catch (e) { return; }
       const a = voz.on && par.voz.on && local.audio && local.audio.readyState === 'live' ? local.audio : null;
-      const v = local.video && local.video.readyState === 'live' ? local.video : null;
       if (ta && ta.sender.track !== a) ta.sender.replaceTrack(a).catch(() => {});
-      if (tv && tv.sender.track !== v) tv.sender.replaceTrack(v).then(() => { if (v) limitarVideo(tv.sender); }).catch(() => {});
-    }
-    function limitarVideo(sender) {
-      try {
-        const p = sender.getParameters();
-        if (!p.encodings || !p.encodings.length) return;
-        p.encodings[0].maxBitrate = 1500000;
-        p.encodings[0].maxFramerate = 15;
-        sender.setParameters(p).catch(() => {});
-      } catch (e) { /* o navegador não deixa mudar: fica o padrão */ }
     }
     function nivelDe(par) {
       if (!par || !par.pc) return 0;
@@ -797,7 +794,7 @@ window.APP = window.APP || {};
         return idade < 1500 ? (f.audioLevel || 0) : 0;
       } catch (e) { return 0; }
     }
-    const retrato = par => ({ peer: par.peer, uid: par.uid, voz: { on: par.voz.on, mudo: par.voz.mudo, ouvinte: par.voz.ouvinte }, tela: par.tela, audio: par.audio, video: par.video, ligacao: par.estado });
+    const retrato = par => ({ peer: par.peer, uid: par.uid, voz: { on: par.voz.on, mudo: par.voz.mudo, ouvinte: par.voz.ouvinte }, audio: par.audio, ligacao: par.estado });
     function avisarMidia() {
       if (midiaAgendada || saiu) return;
       midiaAgendada = true;
@@ -814,11 +811,6 @@ window.APP = window.APP || {};
         voz.mudo = !!(v && v.mudo);
         voz.ouvinte = !!(v && v.ouvinte);
         pares.forEach(par => { enviar(par, vozMsg()); aplicarMidia(par); });
-        avisarMidia();
-      },
-      definirTela(track) {
-        local.video = track || null;
-        pares.forEach(par => { enviar(par, { tipo: 'tela', on: local.video ? 1 : 0 }); aplicarMidia(par); });
         avisarMidia();
       },
       remotos: () => [...pares.values()].map(retrato),
@@ -839,7 +831,7 @@ window.APP = window.APP || {};
     const aoFechar = () => pares.forEach(par => { if (direto(par)) enviarDireto(par, { tipo: 'tchau' }); });
     window.addEventListener('pagehide', aoFechar);
 
-    const interno = { docMudou: () => pares.forEach(enviarDoc) };
+    const interno = { docMudou: nome => pares.forEach(par => enviarDoc(par, nome)) };
     SALAS.add(interno);
 
     const api = Object.freeze({

@@ -4,9 +4,9 @@
 
 # Forja de Heróis
 
-**Fichas de D&D 5.5 (regras de 2024) feitas passo a passo, com Painel do Mestre e mesa ao vivo.**
+**Fichas de D&D 5.5 (regras de 2024) feitas passo a passo, com Painel do Mestre, mapas de batalha e mesa ao vivo.**
 
-Roda no navegador, sem instalar nada e sem criar conta.
+Roda no navegador, sem instalar nada. A conta é opcional.
 
 ![Regras: D&D 2024](https://img.shields.io/badge/regras-D%26D%202024-9b1b30)
 ![Feito com HTML, CSS e JS](https://img.shields.io/badge/feito%20com-HTML%20%C2%B7%20CSS%20%C2%B7%20JS-b8862b)
@@ -22,9 +22,11 @@ Roda no navegador, sem instalar nada e sem criar conta.
 
 A Forja de Heróis ajuda a montar e manter fichas de personagem de Dungeons & Dragons na versão de 2024, também chamada de 5.5. O assistente segue as etapas do Livro do Jogador, explica cada escolha e faz as contas sozinho: atributos, PV, CA, iniciativa, testes de resistência, perícias, ataques e espaços de magia.
 
-Com a ficha pronta, dá para subir de nível (inclusive com multiclasse), comprar equipamento, preparar magias e mandar a ficha inteira para o mestre num código de texto. O mestre organiza a campanha no Painel do Mestre e pode abrir uma mesa ao vivo: o grupo conversa por voz, vê a tela do mestre e acompanha as rolagens de todo mundo, tudo pelo navegador.
+Com a ficha pronta, dá para subir de nível (inclusive com multiclasse), comprar equipamento, preparar magias e mandar a ficha inteira para o mestre num código de texto. O mestre organiza a campanha no Painel do Mestre, desenha os mapas de batalha e pode abrir uma mesa ao vivo: o grupo conversa por voz, vê o mapa com as fichas de todo mundo e acompanha as rolagens, tudo pelo navegador.
 
-O app inteiro é HTML, CSS e JavaScript puros: não tem servidor próprio, banco de dados, biblioteca externa nem etapa de compilação.
+Com uma conta de e-mail e senha, as fichas, as campanhas e os mapas aparecem em qualquer aparelho.
+
+O app inteiro é HTML, CSS e JavaScript puros: não tem servidor próprio, biblioteca externa nem etapa de compilação. As contas, que são opcionais, guardam os dados no Firebase, do Google (veja [CONTAS.md](CONTAS.md)).
 
 ## Recursos
 
@@ -52,13 +54,24 @@ O app inteiro é HTML, CSS e JavaScript puros: não tem servidor próprio, banco
 - Os jogadores podem vir direto das fichas da Forja.
 - Exportar e importar campanhas.
 
+### Mapas de batalha
+
+- Cada campanha tem a aba **Mapas**, com um editor em grade. Cada quadrado vale 1,5 m, como nas regras de 2024.
+- Ferramentas: pincel, retângulo, sala (paredes e piso de uma vez), balde, objetos, borracha, névoa e régua, com desfazer e refazer.
+- Terrenos (grama, pedra, água, lava, paredes...) e objetos (árvores, portas, baús, terreno difícil, textos e armadilhas que só o mestre vê), além de uma imagem de fundo opcional.
+- O mestre põe no mapa os personagens, os NPCs e as criaturas do combate da campanha, com nome e PV, ou cria fichas avulsas.
+- Cada ficha ocupa o espaço do seu tamanho: Grande 2 × 2, Enorme 3 × 3 e Imenso 4 × 4 quadrados.
+- A névoa esconde dos jogadores o que eles ainda não descobriram.
+- A régua mede em quadrados e em metros. Na diagonal, cada quadrado conta 1, como nas regras de 2024.
+- Exportar e importar mapas (arquivo `.json`).
+
 ### Mesa ao vivo
 
 - Quem cria a mesa é o mestre e recebe um código de 6 letras. Quem entra cola o código da ficha ou escolhe uma ficha salva.
 - Voz no próprio app: cada pessoa liga e desliga o microfone, pode entrar só para ouvir e ajusta o volume de cada um. Um anel verde mostra quem está falando.
-- O mestre compartilha a tela pelo computador, e os jogadores podem assistir em tela cheia.
+- O mestre põe um mapa na tela de todo mundo. Cada jogador vê o mapa com a névoa, mede distâncias com a régua e usa o sinal para apontar um lugar. Se o mestre deixar, cada jogador também move a ficha do próprio personagem.
 - As rolagens aparecem na tela de todo mundo, e o mestre também pode rolar em segredo.
-- O mestre vê a ficha de cada jogador, atualizada ao vivo, e usa a "tela do mestre" para mostrar a iniciativa, um texto ou uma imagem.
+- O mestre vê a ficha de cada jogador, atualizada ao vivo, e usa a "tela do mestre" para mostrar a iniciativa, um texto, uma imagem ou um mapa.
 - A iniciativa rolada por um jogador entra sozinha no combate.
 
 > [!NOTE]
@@ -67,7 +80,7 @@ O app inteiro é HTML, CSS e JavaScript puros: não tem servidor próprio, banco
 > Por isso a mesa ao vivo precisa de internet, e funciona pelo site do GitHub Pages, pelo `index.html` aberto direto e pelo servidor local. Dá para misturar: um abre pelo site, outro pelo arquivo.
 
 > [!TIP]
-> Algumas redes (de empresa, de escola, alguns planos de celular) bloqueiam a ligação direta. Aí as fichas, as rolagens e a tela do mestre com texto e imagem continuam chegando pelos servidores de mensagens, mas a voz e a tela compartilhada não. A mesa avisa quando isso acontece, e o mestre pode pôr o link de uma chamada por fora (Discord, Google Meet...) em **Chamada por fora**.
+> Algumas redes (de empresa, de escola, alguns planos de celular) bloqueiam a ligação direta. Aí as fichas, as rolagens, o mapa e a tela do mestre continuam chegando pelos servidores de mensagens, mas a voz não. A mesa avisa quando isso acontece, e o mestre pode pôr o link de uma chamada por fora (Discord, Google Meet...) em **Chamada por fora**.
 
 Com o app publicado no Claude, a mesa usa a sala ao vivo do próprio Claude. Lá a voz fica por conta de um link de chamada que o mestre coloca na mesa. Quem está dentro do Claude não encontra uma mesa aberta fora dele, e vice-versa: a mesa inteira precisa estar do mesmo lado.
 
@@ -75,7 +88,7 @@ Com o app publicado no Claude, a mesa usa a sala ao vivo do próprio Claude. Lá
 
 - Tema claro e escuro.
 - Funciona no computador e no celular.
-- Abre com dois cliques no `index.html`, até sem internet (só a mesa ao vivo precisa dela). As fontes vêm da internet; sem ela, o navegador usa fontes parecidas.
+- Abre com dois cliques no `index.html`, até sem internet (só a mesa ao vivo e as contas precisam dela). As fontes vêm da internet; sem ela, o navegador usa fontes parecidas.
 
 ## Capturas de tela
 
@@ -84,6 +97,12 @@ Com o app publicado no Claude, a mesa usa a sala ao vivo do próprio Claude. Lá
 | <img src="imagens/inicio.jpg" alt="Tela inicial com os botões Criar ficha, Ver fichas criadas, Painel do Mestre e Mesa ao vivo" width="420"> | <img src="imagens/criar.jpg" alt="Assistente de criação na etapa de escolher a classe" width="420"> |
 | **Painel do Mestre** | **Mesa ao vivo** |
 | <img src="imagens/mestre.jpg" alt="Painel do Mestre na aba Combate, com a ordem de iniciativa" width="420"> | <img src="imagens/ao-vivo.jpg" alt="Mesa ao vivo vista por um jogador: o texto que o mestre mostrou, a voz com quem está falando, os dados e quem está na mesa" width="420"> |
+
+<div align="center">
+<img src="imagens/mapa.jpg" alt="Editor de mapas de batalha: um mosteiro em ruínas com riacho, ponte e uma capela ainda coberta pela névoa, com as fichas dos personagens e dos monstros no mapa; ao lado, os personagens, os NPCs e o combate da campanha" width="860">
+<br>
+<sub>Editor de mapas de batalha</sub>
+</div>
 
 <div align="center">
 <img src="imagens/celular.jpg" alt="Ficha aberta na tela de um celular" width="260">
@@ -115,9 +134,10 @@ Depois abra <http://localhost:8280>. Para usar outra porta: `node serve.js 3000`
 
 ## Onde ficam as fichas
 
-- **Fora do Claude** (arquivo aberto direto, GitHub Pages ou servidor local): no próprio navegador, no `localStorage`. Cada endereço tem as suas fichas: as do arquivo aberto com dois cliques não aparecem no site do Pages, e vice-versa.
-- **Dentro do Claude**: na conta do Claude de cada pessoa, numa pasta própria que ninguém mais lê, com uma cópia no navegador.
-- Limpar os dados do navegador apaga as fichas guardadas nele. Use **Exportar** de vez em quando para ter uma cópia em arquivo, e **Importar** para trazer as fichas de volta ou levar para outro aparelho.
+- **Sem conta, fora do Claude** (arquivo aberto direto, GitHub Pages ou servidor local): no próprio navegador, no `localStorage`. Cada endereço tem as suas fichas: as do arquivo aberto com dois cliques não aparecem no site do Pages, e vice-versa.
+- **Com conta, fora do Claude**: na conta, no Firebase, com uma cópia no aparelho. Quem entra com o mesmo e-mail e a mesma senha em outro aparelho encontra lá as fichas, as campanhas e os mapas. O botão **Entrar** só aparece depois que as contas são ligadas no site: o passo a passo está em [CONTAS.md](CONTAS.md).
+- **Dentro do Claude**: na conta do Claude de cada pessoa, numa pasta própria que ninguém mais lê, com uma cópia no navegador. Lá não tem login com e-mail: vale a conta do Claude.
+- Limpar os dados do navegador apaga o que estava guardado só nele. O que está numa conta continua na conta. Use **Exportar** de vez em quando para ter uma cópia em arquivo, e **Importar** para trazer as fichas de volta ou levar para outro aparelho.
 
 ## Testes
 
@@ -134,10 +154,14 @@ npm test
 | `testes/avisos.test.js` | 32 testes dos avisos de sinergia |
 | `testes/codigo.test.js` | 23 testes do código da ficha |
 | `testes/mesa.test.js` | 45 testes do Painel do Mestre: combate, condições, rolagens e armazenamento |
-| `testes/vivo.test.js` | 27 testes da mesa ao vivo: código da mesa, dados, presença e limite de tamanho da sala |
+| `testes/mapa.test.js` | 17 testes dos mapas: medidas em quadrados e metros, espaço por tamanho, ferramentas de desenho, névoa e o que os jogadores recebem (sem as fichas escondidas e sem o que só o mestre vê) |
+| `testes/vivo.test.js` | 28 testes da mesa ao vivo: código da mesa, dados, presença e limite de tamanho da sala |
 | `testes/rede.test.js` | 26 testes da ligação entre navegadores: pacotes MQTT, criptografia dos recados, recados em pedaços e abas que se acham por um servidor de mensagens local, inclusive com recados perdidos e com o servidor caindo |
+| `testes/nuvem.test.js` | 14 testes das contas com um Firebase de mentira (`testes/firebase-falso.js`): criar conta e entrar, cada pessoa só na própria pasta, a mesma conta em dois aparelhos, sem internet, sessão vencida, senha trocada e apagar a conta |
 
 A cada envio para o GitHub, os testes rodam sozinhos no GitHub Actions (arquivo `.github/workflows/testes.yml`). O resultado aparece na aba **Actions** do repositório.
+
+Para testar as contas no navegador sem um projeto de verdade no Firebase, veja o fim do [CONTAS.md](CONTAS.md).
 
 <details>
 <summary>Testar a mesa ao vivo com um servidor de mensagens local</summary>
@@ -183,6 +207,7 @@ forja-herois/
 ├── estilo.css            o visual (tema claro e escuro)
 ├── serve.js              servidor local opcional (npm start)
 ├── package.json          os comandos npm start e npm test
+├── CONTAS.md             como ligar as contas com e-mail e senha
 ├── js/                   carregados nesta ordem pelo index.html
 │   ├── regras.js         tabelas das regras: atributos, armas, armaduras, loja...
 │   ├── origens.js        espécies, antecedentes, talentos e opções de classe
@@ -192,16 +217,21 @@ forja-herois/
 │   ├── avisos.js         avisos de sinergia
 │   ├── codigo.js         código da ficha (FORJA1)
 │   ├── mesa.js           dados e contas do Painel do Mestre
+│   ├── mapa.js           dados e contas dos mapas de batalha
 │   ├── vivo.js           regras da mesa ao vivo
 │   ├── ui.js             peças da interface e ícones
-│   ├── armazem.js        onde as fichas e as mesas ficam guardadas
+│   ├── nuvem-config.js   a configuração das contas (veja CONTAS.md)
+│   ├── nuvem.js          contas com e-mail e senha, pelo Firebase
+│   ├── armazem.js        onde as fichas, as mesas e os mapas ficam guardados
 │   ├── comp.js           componentes usados em várias telas
 │   ├── criar.js          assistente de criação
 │   ├── nivel.js          subir de nível
 │   ├── ficha.js          ficha pronta, lista, importar e exportar
 │   ├── mestre.js         telas do Painel do Mestre
-│   ├── rede.js           mesa ao vivo fora do Claude: ligação direta, voz e tela
+│   ├── mapaui.js         editor de mapas e o mapa na mesa ao vivo
+│   ├── rede.js           mesa ao vivo fora do Claude: ligação direta e voz
 │   ├── aovivo.js         tela da mesa ao vivo
+│   ├── conta.js          tela da conta: entrar, criar conta, trocar a senha
 │   └── app.js            início e navegação
 ├── testes/               testes automáticos (npm test) e servidores só para testes
 ├── imagens/              capturas de tela deste README

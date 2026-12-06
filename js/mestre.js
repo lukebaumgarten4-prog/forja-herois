@@ -1,13 +1,13 @@
 /* Forja de Heróis — Painel do Mestre (telas).
    #mesas: lista de mesas · #mesa-<id>: a mesa, com as abas Visão geral, Jogadores, NPCs,
-   Combate, Missões, Sessões e Notas. Dados e contas em js/mesa.js; a mesa é guardada por
+   Combate, Mapas (js/mapaui.js), Missões, Sessões e Notas. Dados e contas em js/mesa.js; a mesa é guardada por
    A.mesas (js/armazem.js), igual às fichas: na conta do Claude ou neste navegador.
    Os jogadores podem vir das fichas da Forja ("Puxar das minhas fichas"). */
 window.APP = window.APP || {};
 (function (A, D) {
   'use strict';
   const h = A.h, M = D.mesa;
-  const ABAS = [['visao', 'Visão geral'], ['jogadores', 'Jogadores'], ['npcs', 'NPCs'], ['combate', 'Combate'], ['missoes', 'Missões'], ['sessoes', 'Sessões'], ['notas', 'Notas']];
+  const ABAS = [['visao', 'Visão geral'], ['jogadores', 'Jogadores'], ['npcs', 'NPCs'], ['combate', 'Combate'], ['mapas', 'Mapas'], ['missoes', 'Missões'], ['sessoes', 'Sessões'], ['notas', 'Notas']];
   const ICONE_TIPO = { pj: 'grupo', npc: 'mascara', criatura: 'caveira' };
   const LIMITE_CONTA = 240 * 1024;
   const nomeMesa = m => m.nome.trim() || 'Mesa sem nome';
@@ -85,9 +85,11 @@ window.APP = window.APP || {};
 
   function apagarMesa(m) {
     const nome = nomeMesa(m);
-    A.confirmar('Apagar ' + nome + '?', 'A mesa e tudo o que há nela (jogadores, NPCs, combate, missões, sessões e notas) serão apagados' +
+    const nMapas = A.mapas ? A.mapas.lista().filter(x => x.mesaId === m.id).length : 0;
+    A.confirmar('Apagar ' + nome + '?', 'A mesa e tudo o que há nela (jogadores, NPCs, combate, ' + (nMapas ? A.plural(nMapas, 'mapa', 'mapas') + ', ' : '') + 'missões, sessões e notas) serão apagados' +
       (A.mesas.naConta() ? ' da sua conta e deste navegador' : ' deste navegador') + '. Não dá para desfazer; se quiser guardar uma cópia, exporte antes. As fichas dos personagens não são apagadas.', 'Apagar para sempre', () => {
       A.mesas.excluir(m.id);
+      if (A.apagarMapasDaMesa) A.apagarMapasDaMesa(m.id);
       A.aviso('Mesa apagada.');
       if (location.hash !== '#mesas') location.hash = '#mesas'; else A.render();
     }, true);
@@ -588,7 +590,8 @@ window.APP = window.APP || {};
         caixaTxt(m, 'notas', 'm|notas', { max: 20000, rows: 18, ph: 'Reviravoltas, tabelas, nomes reservas…', rot: 'Bloco do Mestre', cls: 'notas' }));
     }
 
-    const CORPO = { visao: abaVisao, jogadores: abaJogadores, npcs: abaNpcs, combate: abaCombate, missoes: abaMissoes, sessoes: abaSessoes, notas: abaNotas };
+    const abaMapas = () => (A.abaMapas ? A.abaMapas(m, redesenhar) : null);
+    const CORPO = { visao: abaVisao, jogadores: abaJogadores, npcs: abaNpcs, combate: abaCombate, mapas: abaMapas, missoes: abaMissoes, sessoes: abaSessoes, notas: abaNotas };
     if (!CORPO[ui.aba]) ui.aba = 'visao';
     A.trocar(raiz, h('article.mesa', null,
       h('header.ficha-topo', null,

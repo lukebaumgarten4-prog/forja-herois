@@ -9,7 +9,7 @@ function carregar() {
   const ctx = { window: {}, console, TextEncoder, TextDecoder, Blob, Response, CompressionStream, DecompressionStream, URL, crypto: globalThis.crypto };
   ctx.window.window = ctx.window;
   vm.createContext(ctx);
-  ['regras.js', 'origens.js', 'classes.js', 'magias.js', 'motor.js', 'avisos.js', 'codigo.js', 'mesa.js', 'vivo.js'].forEach(f =>
+  ['regras.js', 'origens.js', 'classes.js', 'magias.js', 'motor.js', 'avisos.js', 'codigo.js', 'mesa.js', 'mapa.js', 'vivo.js'].forEach(f =>
     vm.runInContext(fs.readFileSync(path.join(RAIZ, 'js', f), 'utf8'), ctx, { filename: 'js/' + f }));
   return ctx.window.DND;
 }
@@ -138,6 +138,18 @@ teste('Mestre: link validado e tela limpa', () => {
   igual(p.tela.img, { k: 'abc123', n: 'Mapa' });
   igual(V.limparPresenca({ app: 'forja', papel: 'mestre', tela: { img: { k: '../x' } } }).tela.img, null);
   igual(V.limparPresenca({ app: 'forja', papel: 'mestre', encerrada: 'sim' }).encerrada, false);
+});
+teste('Mapa na mesa: marca do mestre, pedido de movimento e sinal limpos', () => {
+  const gm = V.limparPresenca({ app: 'forja', papel: 'mestre', tela: { mapa: { k: 'abc123', b: 'x'.repeat(50) } }, ping: { x: 3.33, y: 2, t: 1700000000000 } });
+  igual(gm.tela.mapa, { k: 'abc123' }, 'só a marca da versão');
+  igual(gm.ping, { x: 3.3, y: 2, t: 1700000000000 });
+  igual(V.limparPresenca({ app: 'forja', papel: 'mestre', tela: { mapa: { k: '<x>' } } }).tela.mapa, null);
+  igual(V.limparPresenca({ app: 'forja', papel: 'mestre', mov: { id: 'f1', x: 1, y: 1, n: 1 } }).mov, undefined, 'mestre não pede movimento');
+  const j = V.limparPresenca({ app: 'forja', papel: 'jogador', mov: { id: 'f1', x: 2.26, y: 4, n: 3 }, ping: { x: 999, y: 1, t: 5 } });
+  igual(j.mov, { id: 'f1', x: 2.5, y: 4, n: 3 });
+  igual(j.ping, null, 'sinal fora do mapa');
+  igual(V.limparPresenca({ app: 'forja', papel: 'jogador', mov: { id: '../x', x: 1, y: 1, n: 1 } }).mov, null);
+  igual(V.limparPresenca({ app: 'forja', papel: 'jogador', mov: { id: 'f1', x: 1, y: 1, n: 1.5 } }).mov, null);
 });
 teste('Ordem de iniciativa para a mesa não mostra PV', () => {
   const m = M.nova('Teste');
