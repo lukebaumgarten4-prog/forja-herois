@@ -51,9 +51,23 @@ window.APP = window.APP || {};
 
   /* ---------- roteador ---------- */
   const PRECISA_LOJA = /^(inicio|fichas|ficha-|papel-|grimorio-|$)/;
+  /* As telas que existem. Qualquer outro endereço (a tela de contas, que saiu do app, ou um link errado)
+     volta para o início trocando o endereço: assim um F5 não cai de novo numa tela que não existe, e o
+     início se atualiza quando as fichas chegam da conta do Claude. */
+  const ROTAS = /^(inicio|criar|fichas|mesas|ao-vivo)$|^(ficha|nivel|ajustar|papel|grimorio|mesa|mapa|ver)-/;
+  /* troca o endereço sem criar mais um passo no "voltar" do navegador */
+  function trocarEndereco(hash) {
+    try { history.replaceState(null, '', hash); }
+    catch (e) { try { location.replace(hash); } catch (e2) { /* fica o endereço antigo; a tela já é a certa */ } }
+  }
   A.render = function () {
     const raiz = document.getElementById('app');
-    const rota = location.hash.replace(/^#/, '') || 'inicio';
+    let rota = location.hash.replace(/^#/, '') || 'inicio';
+    if (!ROTAS.test(rota)) {
+      if (/^conta(-|$)/.test(rota)) A.aviso('A parte de contas saiu do app, então você voltou para o início. Suas fichas continuam salvas.');
+      trocarEndereco('#inicio');
+      rota = 'inicio';
+    }
     document.querySelectorAll('.nav a').forEach(a => {
       const alvo = a.getAttribute('href').slice(1);
       if (alvo === rota || (alvo === 'fichas' && /^(ficha-|nivel-|ajustar-|papel-|grimorio-)/.test(rota)) || (alvo === 'mesas' && /^(mesa-|ver-|mapa-)/.test(rota))) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -94,6 +108,9 @@ window.APP = window.APP || {};
     pintarTema();
     document.getElementById('logo').prepend(A.d20('logo-d20'));
     document.getElementById('nav-criar').addEventListener('click', e => { e.preventDefault(); A.iniciarCriacao(); });
+    /* "Pular para o conteúdo" só leva o foco ao conteúdo: #app não é uma tela, e trocar o endereço tiraria a pessoa de onde está */
+    const pular = document.querySelector('a.pular');
+    if (pular) pular.addEventListener('click', e => { e.preventDefault(); document.getElementById('app').focus(); });
 
     A.armazem.iniciar();
     A.armazem.ouvir(mudou => {
