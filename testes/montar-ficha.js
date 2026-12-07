@@ -1,4 +1,4 @@
-/* Apoio dos testes do guia da ficha de papel e do grimório (não é um teste: o rodar.js só roda *.test.js).
+/* Apoio dos testes do guia da ficha de papel (não é um teste: o rodar.js só roda *.test.js).
    Carrega o motor do app num contexto separado, na ordem do index.html, e monta fichas de exemplo. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');

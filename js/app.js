@@ -50,11 +50,11 @@ window.APP = window.APP || {};
   };
 
   /* ---------- roteador ---------- */
-  const PRECISA_LOJA = /^(inicio|fichas|ficha-|papel-|grimorio-|$)/;
+  const PRECISA_LOJA = /^(inicio|fichas|ficha-|papel-|$)/;
   /* As telas que existem. Qualquer outro endereço (a tela de contas, que saiu do app, ou um link errado)
      volta para o início trocando o endereço: assim um F5 não cai de novo numa tela que não existe, e o
      início se atualiza quando as fichas chegam da conta do Claude. */
-  const ROTAS = /^(inicio|criar|fichas|mesas|ao-vivo)$|^(ficha|nivel|ajustar|papel|grimorio|mesa|mapa|ver)-/;
+  const ROTAS = /^(inicio|criar|fichas|mesas|ao-vivo)$|^(ficha|nivel|ajustar|papel|mesa|mapa|ver)-/;
   /* troca o endereço sem criar mais um passo no "voltar" do navegador */
   function trocarEndereco(hash) {
     try { history.replaceState(null, '', hash); }
@@ -63,6 +63,12 @@ window.APP = window.APP || {};
   A.render = function () {
     const raiz = document.getElementById('app');
     let rota = location.hash.replace(/^#/, '') || 'inicio';
+    if (rota.startsWith('grimorio-')) {
+      /* o grimório em livreto saiu do app: o endereço antigo abre a ficha do personagem */
+      A.aviso('O grimório em livreto saiu do app, então abri a ficha.');
+      rota = 'ficha-' + rota.slice(9);
+      trocarEndereco('#' + rota);
+    }
     if (!ROTAS.test(rota)) {
       if (/^conta(-|$)/.test(rota)) A.aviso('A parte de contas saiu do app, então você voltou para o início. Suas fichas continuam salvas.');
       trocarEndereco('#inicio');
@@ -70,7 +76,7 @@ window.APP = window.APP || {};
     }
     document.querySelectorAll('.nav a').forEach(a => {
       const alvo = a.getAttribute('href').slice(1);
-      if (alvo === rota || (alvo === 'fichas' && /^(ficha-|nivel-|ajustar-|papel-|grimorio-)/.test(rota)) || (alvo === 'mesas' && /^(mesa-|ver-|mapa-)/.test(rota))) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (alvo === rota || (alvo === 'fichas' && /^(ficha-|nivel-|ajustar-|papel-)/.test(rota)) || (alvo === 'mesas' && /^(mesa-|ver-|mapa-)/.test(rota))) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     raiz.classList.toggle('tela-larga', rota.startsWith('mapa-'));
     try {
@@ -81,7 +87,6 @@ window.APP = window.APP || {};
       else if (rota.startsWith('nivel-')) A.telaNivel(raiz, rota.slice(6));
       else if (rota.startsWith('ajustar-')) A.telaAjustar(raiz, rota.slice(8));
       else if (rota.startsWith('papel-')) A.telaPapel(raiz, rota.slice(6));
-      else if (rota.startsWith('grimorio-')) A.telaGrimorio(raiz, rota.slice(9));
       else if (rota === 'mesas') A.telaMesas(raiz);
       else if (rota.startsWith('mesa-')) A.telaMesa(raiz, rota.slice(5));
       else if (rota.startsWith('mapa-')) A.telaMapa(raiz, rota.slice(5));

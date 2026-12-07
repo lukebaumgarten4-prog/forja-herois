@@ -22,7 +22,7 @@ Roda no navegador, sem instalar nada e sem criar conta.
 
 A Forja de Heróis ajuda a montar e manter fichas de personagem de Dungeons & Dragons na versão de 2024, também chamada de 5.5. O assistente segue as etapas do Livro do Jogador, explica cada escolha e faz as contas sozinho: atributos, PV, CA, iniciativa, testes de resistência, perícias, ataques e espaços de magia.
 
-Com a ficha pronta, dá para subir de nível (inclusive com multiclasse), comprar equipamento, preparar magias e mandar a ficha inteira para o mestre num código de texto. Quem joga com papel tem um guia do que escrever em cada espaço da ficha impressa e, se o personagem tiver magia, um grimório em livreto para imprimir. O mestre organiza a campanha no Painel do Mestre, desenha os mapas de batalha e pode abrir uma mesa ao vivo: o grupo conversa por voz, vê o mapa com as fichas de todo mundo e acompanha as rolagens, tudo pelo navegador.
+Com a ficha pronta, dá para subir de nível (inclusive com multiclasse), comprar equipamento, preparar magias e mandar a ficha inteira para o mestre num código de texto. Quem joga com papel tem um guia do que escrever em cada espaço da ficha impressa. O mestre organiza a campanha no Painel do Mestre, desenha os mapas de batalha e pode abrir uma mesa ao vivo: o grupo conversa por voz, vê o mapa com as fichas de todo mundo e acompanha as rolagens, tudo pelo navegador.
 
 O app inteiro é HTML, CSS e JavaScript puros: não tem servidor próprio, biblioteca externa nem etapa de compilação.
 
@@ -48,10 +48,6 @@ O app inteiro é HTML, CSS e JavaScript puros: não tem servidor próprio, bibli
 ### No papel
 
 - **Ficha de papel:** um guia da ficha clássica impressa (a de 3 folhas, em português) com cada espaço explicado e já preenchido com os números do personagem, pelas regras de 2024. Mostra o que mudou de nome, o que vai a lápis e o que fica em branco.
-- **Grimório em livreto,** para quem tem magia: folhas A4 deitadas, dobradas ao meio, com a capa "Grimório de (nome do personagem)", uma página de conjuração (CD, ataque e espaços para marcar a lápis), as magias por nível, um índice e páginas de anotações.
-- Cada página de magias tem uma aba na borda com o nível, como num dicionário, para achar a magia folheando.
-- Dá para pôr só as magias preparadas, o grimório inteiro do Mago ou todas que a classe pode preparar, com letra normal ou grande.
-- Imprime frente e verso (automático ou à mão) direto do app, ou baixa um arquivo para imprimir em qualquer navegador. A tela mostra o livro aberto e como cada folha sai da impressora.
 
 ### Painel do Mestre
 
@@ -163,7 +159,6 @@ npm test
 | `testes/vivo.test.js` | 28 testes da mesa ao vivo: código da mesa, dados, presença e limite de tamanho da sala |
 | `testes/rede.test.js` | 26 testes da ligação entre navegadores: pacotes MQTT, criptografia dos recados, recados em pedaços e abas que se acham por um servidor de mensagens local, inclusive com recados perdidos e com o servidor caindo |
 | `testes/papel.test.js` | 25 testes do guia da ficha de papel: perícias com os nomes da ficha impressa, tabela de XP de 2024, moedas, altura das espécies e o que vai em cada espaço das 3 folhas, com e sem magia |
-| `testes/grimorio.test.js` | 17 testes do grimório: quais magias entram em cada opção e a ordem das páginas em cada lado das folhas, para o livreto sair certo depois de dobrado |
 
 A cada envio para o GitHub, os testes rodam sozinhos no GitHub Actions (arquivo `.github/workflows/testes.yml`). O resultado aparece na aba **Actions** do repositório.
 
@@ -229,7 +224,6 @@ forja-herois/
 │   ├── nivel.js          subir de nível
 │   ├── ficha.js          ficha pronta, lista, importar e exportar
 │   ├── papel.js          guia da ficha de papel
-│   ├── grimorio.js       grimório em livreto para imprimir
 │   ├── mestre.js         telas do Painel do Mestre
 │   ├── mapaui.js         editor de mapas e o mapa na mesa ao vivo
 │   ├── rede.js           mesa ao vivo fora do Claude: ligação direta e voz
